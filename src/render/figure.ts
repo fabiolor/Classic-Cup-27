@@ -42,36 +42,77 @@ function numberTexture(n: number, fg: string) {
   return t;
 }
 
+const balls = new Map<string, THREE.BufferGeometry>();
+function ballGeo(r: number, w = 14, h = 10) {
+  const k = `${r}_${w}`;
+  let g = balls.get(k);
+  if (!g) balls.set(k, (g = new THREE.SphereGeometry(r, w, h)));
+  return g;
+}
+const hairGeo = new THREE.SphereGeometry(0.168, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+
+/**
+ * Draws every body part of every player with one instanced mesh per shape: twenty-two articulated
+ * figures cost about as many draw calls as one.
+ */
+export class Squad {
+  group = new THREE.Group();
+  private parts = new Map<THREE.BufferGeometry, { o: THREE.Object3D; c: number }[]>();
+  private meshes: { mesh: THREE.InstancedMesh; parts: { o: THREE.Object3D }[] }[] = [];
+
+  part(g: THREE.BufferGeometry, color: number) {
+    const o = new THREE.Object3D();
+    let l = this.parts.get(g);
+    if (!l) this.parts.set(g, (l = []));
+    l.push({ o, c: color });
+    return o;
+  }
+  build() {
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.65 }), c = new THREE.Color();
+    for (const [g, parts] of this.parts) {
+      const mesh = new THREE.InstancedMesh(g, mat, parts.length);
+      mesh.castShadow = true; mesh.frustumCulled = false;
+      parts.forEach((p, i) => mesh.setColorAt(i, c.set(p.c)));
+      this.meshes.push({ mesh, parts });
+      this.group.add(mesh);
+    }
+  }
+  /** Copy the posed skeletons to the GPU buffers. */
+  flush() {
+    for (const { mesh, parts } of this.meshes) {
+      for (let i = 0; i < parts.length; i++) mesh.setMatrixAt(i, parts[i].o.matrixWorld);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  dispose() { for (const { mesh } of this.meshes) mesh.dispose(); }
+}
+
 export class Figure {
   root = new THREE.Group();
   private phase = Math.random() * 6;
-  private m: Record<string, THREE.Mesh> = {};
+  private m: Record<string, THREE.Object3D> = {};
   private lean = 0;
   private foot = 1; // which foot plays the current touch
   private lastTouch = 9;
 
-  constructor(p: Player, kit: Kit) {
-    const mat = (c: number, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-    const skin = mat(SKIN[(p.id * 3 + p.team) % 4], 0.6), shirt = mat(kit.shirt), shorts = mat(kit.shorts), socks = mat(kit.socks);
-    const boot = mat(p.gk ? 0x222222 : 0xffffff, 0.35), glove = mat(0xf5f5f5), hair = mat(HAIR[(p.id * 5 + p.team) % 4], 0.9), trim = mat(kit.trim);
-    const add = (name: string, g: THREE.BufferGeometry, mm: THREE.Material) => {
-      const o = new THREE.Mesh(g, mm);
-      o.castShadow = true; this.m[name] = o; this.root.add(o);
+  constructor(p: Player, kit: Kit, squad: Squad) {
+    const skin = SKIN[(p.id * 3 + p.team) % 4], hair = HAIR[(p.id * 5 + p.team) % 4];
+    const { shirt, shorts, socks, trim } = kit;
+    const add = (name: string, g: THREE.BufferGeometry, color: number, parent: THREE.Object3D = this.root) => {
+      const o = squad.part(g, color);
+      this.m[name] = o; parent.add(o);
       return o;
     };
+    const ball = (n: string, r: number, c: number) => add(n, ballGeo(r), c);
     add('torso', limbGeo(0.165, 0.205), shirt).scale.x = 0.78;
     add('hips', limbGeo(0.17, 0.165), shorts);
     add('neck', limbGeo(0.07, 0.065), skin);
-    const head = add('head', new THREE.SphereGeometry(0.155, 18, 14), skin);
-    const h = new THREE.Mesh(new THREE.SphereGeometry(0.168, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), hair);
-    h.position.set(-0.018, 0.018, 0); h.rotation.z = 0.55; h.castShadow = true; head.add(h);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), skin); nose.position.set(0.155, -0.01, 0); head.add(nose);
-    for (const z of [-0.055, 0.055]) {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(0.019, 8, 6), mat(0x111111, 0.3)); e.position.set(0.14, 0.03, z); head.add(e);
-    }
-    const num = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshStandardMaterial({ map: numberTexture(p.num, '#' + kit.trim.toString(16).padStart(6, '0')), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const head = add('head', ballGeo(0.155, 18, 14), skin);
+    const h = add('hair', hairGeo, hair, head); h.position.set(-0.018, 0.018, 0); h.rotation.z = 0.55;
+    add('nose', ballGeo(0.03, 8, 6), skin, head).position.set(0.155, -0.01, 0);
+    for (const z of [-0.055, 0.055]) add('eye' + z, ballGeo(0.019, 8, 6), 0x111111, head).position.set(0.14, 0.03, z);
+    const num = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshStandardMaterial({ map: numberTexture(p.num, '#' + trim.toString(16).padStart(6, '0')), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.m.num = num; this.root.add(num);
-    const ball = (n: string, r: number, mm: THREE.Material) => add(n, new THREE.SphereGeometry(r, 14, 10), mm);
     ball('yoke', 0.2, shirt).scale.set(0.8, 0.62, 1.12);
     ball('seat', 0.172, shorts).scale.set(1, 0.85, 1.08);
     for (const s of ['L', 'R']) {
@@ -79,13 +120,12 @@ export class Figure {
       ball('hipj' + s, 0.132, shorts); ball('knee' + s, 0.083, skin);
       add('sleeve' + s, limbGeo(0.075, 0.085), shirt);
       add('arm' + s, limbGeo(0.045, 0.055), p.gk ? shirt : skin);
-      add('hand' + s, new THREE.SphereGeometry(p.gk ? 0.085 : 0.056, 10, 8), p.gk ? glove : skin);
+      ball('hand' + s, p.gk ? 0.085 : 0.056, p.gk ? 0xf5f5f5 : skin);
       add('short' + s, limbGeo(0.125, 0.135), shorts);
       add('thigh' + s, limbGeo(0.082, 0.1), skin);
       add('shin' + s, limbGeo(0.055, 0.082), socks);
       add('band' + s, limbGeo(0.078, 0.082), trim);
-      const f = add('boot' + s, new THREE.SphereGeometry(0.09, 12, 8), boot);
-      f.scale.set(1.65, 0.75, 0.85);
+      ball('boot' + s, 0.09, p.gk ? 0x222222 : 0xffffff).scale.set(1.65, 0.75, 0.85);
     }
   }
 
@@ -279,5 +319,6 @@ export class Figure {
       bt.position.copy(feet[i]).add(V(0.05, -0.015, 0));
       bt.rotation.z = -clamp((feet[i].y - 0.08) * 1.6, 0, 1.1) * (feet[i].x < 0 ? 1 : -0.4);
     }
+    this.root.updateMatrixWorld(true);
   }
 }

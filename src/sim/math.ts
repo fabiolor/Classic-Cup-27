@@ -3,7 +3,7 @@ export const v3 = (x = 0, y = 0, z = 0): V3 => ({ x, y, z });
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-export const hyp = Math.hypot;
+export const hyp = (a: number, b: number, c = 0) => Math.sqrt(a * a + b * b + c * c); // far faster than Math.hypot
 export const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => hyp(a.x - b.x, a.z - b.z);
 export const wrap = (a: number) => {
   while (a > Math.PI) a -= 2 * Math.PI;

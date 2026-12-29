@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Classic Cup 27</title>
-<meta name="claude:search" content="Prototipo giocabile di calcio arcade in 3D, 3 contro 3 più portieri, partite di due tempi da due minuti. Si gioca con tastiera o gamepad contro il computer: passaggi, cross, dribbling, colpo di tacco e tiro mirato con camera alle spalle dell'attaccante. Arcade soccer football game, retro style, Three.js.">
+<meta name="claude:search" content="Prototipo giocabile di calcio arcade in 3D, 11 contro 11, partite di due tempi da due minuti. Si gioca con tastiera o gamepad contro il computer: passaggi, cross, dribbling, colpo di tacco e tiro mirato con camera alle spalle dell'attaccante. Arcade soccer football game, retro style, Three.js.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light;--blue:#0b3fae;--sun:#ffd92e;--red:#d7202f;--ink:#0a1b3d}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#8fd0f5;color:var(--ink);font:600 16px/1.4 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#radar{position:fixed;top:14px;right:16px;width:190px}
 button{font:inherit;cursor:pointer;border:0}
 button:focus-visible{outline:4px solid var(--red);outline-offset:3px}
 [hidden]{display:none!important}
@@ -40,12 +41,13 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 <body>
 <canvas id="c"></canvas>
 <div id="score" hidden><span style="background:#1f6fe5">ITA</span><span class="n" id="sc">0 - 0</span><span style="background:#d7202f">SPA</span><span class="c" id="ck">1T 2:00</span></div>
+<canvas id="radar" width="380" height="255" hidden></canvas>
 <div id="msg" aria-live="polite"></div>
 <div id="timer" hidden><i></i></div>
 <div id="hint" hidden></div>
 <div class="sheet" id="menu"><div>
   <h1 id="ttl">Classic Cup 27</h1>
-  <p id="sub">Prototipo 3 contro 3. Attacchi sempre verso destra.</p>
+  <p id="sub">Prototipo 11 contro 11. Attacchi sempre verso destra.</p>
   <div class="row" id="lv"></div>
   <div class="row"><button class="go" id="go">Gioca</button><button class="alt" id="watch">Guarda CPU contro CPU</button></div>
   <table>

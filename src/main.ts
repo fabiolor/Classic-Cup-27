@@ -22,7 +22,7 @@ function start(human: boolean) {
   match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff });
   view.setMatch(match);
   state = 'play'; acc = 0;
-  $('menu').hidden = true; $('score').hidden = false; $('hint').hidden = !human;
+  $('menu').hidden = true; $('score').hidden = $('radar').hidden = false; $('hint').hidden = !human;
   ($('go') as HTMLButtonElement).blur();
 }
 
@@ -33,7 +33,7 @@ function menu(title: string, sub: string, resume = false) {
   $('menu').hidden = false; $('hint').hidden = true; $('timer').hidden = true;
   $('go').focus();
 }
-const HOME = ['Classic Cup 27', 'Prototipo 3 contro 3. Attacchi sempre verso destra.'] as const;
+const HOME = ['Classic Cup 27', 'Prototipo 11 contro 11. Attacchi sempre verso destra.'] as const;
 
 function toggle() {
   if (state === 'play') { state = 'pause'; menu('Pausa', `${KITS[0].name} ${match.score[0]} - ${match.score[1]} ${KITS[1].name}`, true); }
@@ -42,7 +42,7 @@ function toggle() {
 $('go').onclick = () => (state === 'pause' ? toggle() : start(true));
 $('watch').onclick = () => {
   if (state !== 'pause') return start(false);
-  state = 'menu'; match = demo(); $('score').hidden = true; menu(...HOME);
+  state = 'menu'; match = demo(); $('score').hidden = $('radar').hidden = true; menu(...HOME);
 };
 controls.onKey = (k) => {
   if (k === 'Escape' || k === 'KeyP') toggle();
@@ -85,6 +85,24 @@ function events() {
   match.events.length = 0;
 }
 
+const radarCtx = $<HTMLCanvasElement>('radar').getContext('2d')!;
+function radar() {
+  const c = radarCtx, W = c.canvas.width, H = c.canvas.height, k = W / (PITCH.hx * 2 + 4);
+  $('radar').hidden = !!match.aim;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+  c.fillStyle = 'rgba(10,45,20,.55)'; c.fillRect(0, 0, W, H);
+  c.setTransform(k, 0, 0, k, W / 2, H / 2);
+  c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 0.4;
+  c.strokeRect(-PITCH.hx, -PITCH.hz, PITCH.hx * 2, PITCH.hz * 2);
+  c.beginPath(); c.moveTo(0, -PITCH.hz); c.lineTo(0, PITCH.hz); c.stroke();
+  for (const p of match.players) {
+    const on = match.human[0] && match.active[0] === p.id;
+    c.fillStyle = on ? '#ffd92e' : p.team ? '#ff5563' : '#6db1ff';
+    c.beginPath(); c.arc(p.x, p.z, on ? 2 : 1.5, 0, 7); c.fill();
+  }
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(match.ball.p.x, match.ball.p.z, 1.2, 0, 7); c.fill();
+}
+
 let shown = '';
 function hud() {
   const left = Math.max(0, Math.ceil(match.halfSeconds - match.time));
@@ -92,6 +110,7 @@ function hud() {
   $('ck').textContent = `${match.half}T ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const a = match.aim;
   $('timer').hidden = !a;
+  radar();
   if (a) ($('timer').firstElementChild as HTMLElement).style.width = `${(1 - a.t / AIM.max) * 100}%`;
   if (!match.human[0]) return;
   const pad = controls.usingPad, act = match.active[0];
@@ -131,7 +150,7 @@ function advance(dt: number, draw = true) {
         state = 'menu';
         menu(human ? (a > b ? 'Vittoria!' : a < b ? 'Sconfitta' : 'Pareggio') : 'Finita',
           `${KITS[0].name} ${a} - ${b} ${KITS[1].name}. Tiri ${s.shots} a ${match.stats[1].shots}, dribbling ${s.skills}, palle rubate ${s.steals}.`);
-        match = demo(); $('score').hidden = true;
+        match = demo(); $('score').hidden = $('radar').hidden = true;
       }
     }
   }

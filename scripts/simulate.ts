@@ -13,11 +13,12 @@ function play(from: number, step: number): Result {
   const tot: Tally = {}, ev: Tally = {}, pieces: Tally = {}, scores: string[] = [];
   for (let s = from; s < N; s += step) {
     const m = new Match({ human: [false, false], level, seed: s + 1 });
-    let guard = 0;
+    let guard = 0, air = false; // air: last contact was a header and nobody has controlled the ball since
     while (m.phase !== 'end' && guard++ < 120 * 600) {
       m.step();
       for (const e of m.events) {
         ev[e.kind] = (ev[e.kind] ?? 0) + 1;
+        if (e.kind === 'head') { if (air) ev.rimpalloDiTesta = (ev.rimpalloDiTesta ?? 0) + 1; air = true; } else if (e.kind === 'touch' || e.kind === 'placed') air = false;
         if (e.kind === 'placed') pieces[e.text!] = (pieces[e.text!] ?? 0) + 1;
       }
       m.events.length = 0;

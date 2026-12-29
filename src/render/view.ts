@@ -4,7 +4,7 @@ import { cloneBall, flightStep, solveShot } from '../sim/ball';
 import { clamp, hyp, lerp, smooth, v3, wrap } from '../sim/math';
 import { Match, dirOf } from '../sim/match';
 import type { Aim } from '../sim/types';
-import { Figure, Kit } from './figure';
+import { Figure, Kit, Squad } from './figure';
 import { Stadium, ballMesh } from './stadium';
 
 export const KITS: { name: string; code: string; css: string; kit: Kit; gk: Kit }[] = [
@@ -21,6 +21,8 @@ export class View {
   private cam = new THREE.PerspectiveCamera(34, 1, 0.3, 400);
   private stadium = new Stadium();
   private figs: Figure[] = [];
+  private squad: Squad | null = null;
+  private target: THREE.Mesh;
   private ball = ballMesh(BALL.r);
   private prev!: Snap;
   private sun: THREE.DirectionalLight;
@@ -32,6 +34,7 @@ export class View {
   private time = 0;
   // camera state
   private focus = { x: 0, z: 0 };
+  private wide = 1;
   private zoom = 0;
   private swing = 0; // 0 = broadcast, 1 = behind the shooter
   private linger = 0;
@@ -49,8 +52,8 @@ export class View {
     this.scene.add(new THREE.HemisphereLight(0xdff1ff, 0x5c8a45, 1.5));
     const sun = (this.sun = new THREE.DirectionalLight(0xfff0d2, 3.4));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 24, bottom: -24, near: 1, far: 90 });
+    sun.shadow.mapSize.set(3072, 3072);
+    Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 32, bottom: -32, near: 1, far: 100 });
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
     this.scene.add(sun, sun.target, this.stadium.group, this.ball);
 
@@ -58,6 +61,12 @@ export class View {
     this.marker.rotation.x = Math.PI;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 36), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.85, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2;
+    // Broken ring: four arcs, so it never reads as the controlled player.
+    const white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
+    const arc = (i: number) => new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 10, 1, (i * Math.PI) / 2, 1.05), white);
+    this.target = arc(0);
+    this.target.add(arc(1), arc(2), arc(3));
+    this.target.rotation.x = -Math.PI / 2;
     const over = { transparent: true, depthTest: false, side: THREE.DoubleSide };
     this.blurRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.95, ...over }));
     const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: 0xff2f4f, opacity: 0.28, ...over }));
@@ -67,7 +76,7 @@ export class View {
     this.reticle.renderOrder = 10; this.reticle.rotation.y = Math.PI / 2;
     this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }), 24);
     this.dots.frustumCulled = false;
-    this.scene.add(this.marker, this.ring, this.reticle, this.dots);
+    this.scene.add(this.marker, this.ring, this.target, this.reticle, this.dots);
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -81,8 +90,12 @@ export class View {
 
   setMatch(m: Match) {
     for (const f of this.figs) this.scene.remove(f.root);
+    if (this.squad) { this.scene.remove(this.squad.group); this.squad.dispose(); }
+    const squad = (this.squad = new Squad());
     this.match = m;
-    this.figs = m.players.map((p) => new Figure(p, p.gk ? KITS[p.team].gk : KITS[p.team].kit));
+    this.figs = m.players.map((p) => new Figure(p, p.gk ? KITS[p.team].gk : KITS[p.team].kit, squad));
+    squad.build();
+    this.scene.add(squad.group);
     for (const f of this.figs) this.scene.add(f.root);
     this.prev = shoot(m);
     this.focus = { x: 0, z: 0 }; this.swing = this.linger = 0;
@@ -91,7 +104,8 @@ export class View {
   /** Call right before each simulation step, so frames can be interpolated between ticks. */
   snapshot() { this.prev = shoot(this.match); }
   /** Positions jumped (restart): do not interpolate across the cut. */
-  cut() { this.prev = shoot(this.match); this.focus = { x: this.match.ball.p.x, z: this.match.ball.p.z }; this.swing = this.linger = 0; }
+  cut() { this.prev = shoot(this.match); const f = this.framing(this.match.ball.p.x, this.match.ball.p.z);
+    this.focus = { x: f.x, z: f.z }; this.wide = f.wide; this.swing = this.linger = 0; }
   aimedShot() { this.linger = 0.85; }
   goal() { this.stadium.cheer(); this.shake = 0.5; }
   hitPost() { this.shake = Math.max(this.shake, 0.3); }
@@ -110,12 +124,20 @@ export class View {
         { x: bx, y: by, z: bz }, p.act.t - DT * (1 - alpha), sdt, m.piece?.kind === 'keeper' && m.piece.taker === p.id, m.aim?.id === p.id);
     });
 
+    this.squad!.flush();
     const act = m.human[0] ? m.players[m.active[0]] : null;
     this.marker.visible = this.ring.visible = !!act && !m.aim && m.phase === 'play' && this.swing < 0.5;
     if (act) {
       const r = this.figs[act.id].root.position;
       this.marker.position.set(r.x, r.y + 2.25 + Math.sin(this.time * 6) * 0.06, r.z);
       this.ring.position.set(r.x, 0.03, r.z);
+    }
+    // Who the pass would reach, shown before pressing the button.
+    const to = m.human[0] && m.phase === 'play' ? m.passTarget(0) : null;
+    this.target.visible = !!to;
+    if (to) {
+      const r = this.figs[to.id].root.position;
+      this.target.position.set(r.x, 0.035, r.z); this.target.rotation.z = this.time * 1.5;
     }
     this.drawAim(m, m.aim);
     this.camera(m, bx, bz, dt);
@@ -146,13 +168,23 @@ export class View {
     this.dots.instanceMatrix.needsUpdate = true;
   }
 
+  /** Where to look: ahead of the ball, but always keeping the goalmouth in view from the wings. */
+  private framing(bx: number, bz: number) {
+    const { hx, hz } = PITCH;
+    // 1 when a cross is on: ball wide and near the goal line.
+    const cross = smooth((Math.abs(bx) - (hx - 16)) / 12) * smooth((Math.abs(bz) - hz * 0.35) / (hz * 0.45));
+    const lead = clamp(this.match.ball.v.x * 0.22, -4, 4);
+    return { x: clamp(bx + lead, -hx + 11, hx - 11), z: bz * lerp(0.72, 0.42, cross), wide: 1 + cross * 0.22 };
+  }
+
   /** Broadcast camera, plus a fast swing around the pitch to sit behind the shooter. */
   private camera(m: Match, bx: number, bz: number, dt: number) {
     const ez = (r: number) => 1 - Math.exp(-r * dt);
-    let fx = clamp(bx + clamp(m.ball.v.x * 0.22, -4, 4), -PITCH.hx + 7, PITCH.hx - 7), fz = bz * 0.62;
+    let { x: fx, z: fz, wide: open } = this.framing(bx, bz);
     let zoom = 0;
     if (m.phase === 'goal' && m.scorer >= 0) { fx = m.players[m.scorer].x; fz = m.players[m.scorer].z; zoom = 1; }
     this.focus.x = lerp(this.focus.x, fx, ez(4.2)); this.focus.z = lerp(this.focus.z, fz, ez(3.2));
+    this.wide = lerp(this.wide, open, ez(2.5));
     this.zoom = lerp(this.zoom, zoom, ez(2.2));
 
     if (m.aim) {
@@ -165,8 +197,8 @@ export class View {
     const k = smooth(this.swing);
 
     const tvLook = new THREE.Vector3(this.focus.x, 0.6 + this.zoom * 0.5, this.focus.z);
-    const wide = clamp(1.55 / this.cam.aspect, 1, 1.7);
-    const tvOff = new THREE.Vector3(0, lerp(14.5, 4, this.zoom), lerp(27, 11, this.zoom)).multiplyScalar(wide);
+    const wide = clamp(1.55 / this.cam.aspect, 1, 1.7) * lerp(this.wide, 1, this.zoom);
+    const tvOff = new THREE.Vector3(0, lerp(17.5, 4, this.zoom), lerp(30.5, 11, this.zoom)).multiplyScalar(wide);
     const { x, z, d } = this.anchor;
     // Look along the line to goal, slightly offset so the shooter does not hide the target.
     const gx = d * PITCH.hx - x, L = hyp(gx, z) || 1, nx = gx / L, nz = -z / L;

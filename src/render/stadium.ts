@@ -14,7 +14,7 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => 
 }
 
 function grass() {
-  const mx = hx + 6, mz = hz + 6, k = 48;
+  const mx = hx + 6, mz = hz + 6, k = 38;
   const tex = canvasTex(mx * 2 * k, mz * 2 * k, (c) => {
     c.scale(k, k); c.translate(mx, mz);
     for (let i = 0; i * 4 < mx * 2; i++) { c.fillStyle = i % 2 ? '#2a7d2c' : '#358e33'; c.fillRect(-mx + i * 4, -mz, 4, mz * 2); }
@@ -25,12 +25,12 @@ function grass() {
     c.strokeStyle = 'rgba(255,255,255,.93)'; c.lineWidth = 0.13;
     c.strokeRect(-hx, -hz, hx * 2, hz * 2);
     c.beginPath(); c.moveTo(0, -hz); c.lineTo(0, hz); c.stroke();
-    c.beginPath(); c.arc(0, 0, 6, 0, 7); c.stroke();
+    c.beginPath(); c.arc(0, 0, 7.5, 0, 7); c.stroke();
     c.fillStyle = '#fff';
     for (const x of [0, hx - AREA.spot, AREA.spot - hx]) { c.beginPath(); c.arc(x, 0, 0.14, 0, 7); c.fill(); }
     for (const s of [-1, 1]) {
       c.strokeRect(s > 0 ? hx - AREA.depth : -hx, -AREA.hz, AREA.depth, AREA.hz * 2);
-      c.strokeRect(s > 0 ? hx - 4 : -hx, -6.5, 4, 13);
+      c.strokeRect(s > 0 ? hx - 5 : -hx, -8.5, 5, 17);
       const a = Math.acos((AREA.depth - AREA.spot) / 5);
       c.beginPath(); c.arc(s * (hx - AREA.spot), 0, 5, s > 0 ? Math.PI - a : -a, s > 0 ? Math.PI + a : a); c.stroke();
       for (const z of [-1, 1]) { c.beginPath(); c.arc(s * hx, z * hz, 0.8, 0, 7); c.save(); c.clip(); c.strokeRect(-hx, -hz, hx * 2, hz * 2); c.restore(); }
@@ -84,8 +84,9 @@ export class Stadium {
       const m = new THREE.Mesh(new THREE.BoxGeometry(8, 1, 0.12), new THREE.MeshStandardMaterial({ map: boardTex[i % 4], roughness: 0.5 }));
       m.position.set(x, 0.5, z); m.rotation.y = ry; m.castShadow = true; this.group.add(m);
     };
-    for (let i = 0; i < 9; i++) board(-32 + i * 8, -hz - 4, 0, i);
-    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) board(s * (hx + 4.6), -16 + i * 8, -s * Math.PI / 2, i + 1);
+    const nb = Math.ceil(hx / 4) + 1, ne = Math.ceil(hz / 4);
+    for (let i = 0; i < nb; i++) board((i - (nb - 1) / 2) * 8, -hz - 4, 0, i);
+    for (const s of [-1, 1]) for (let i = 0; i < ne; i++) board(s * (hx + 4.6), (i - (ne - 1) / 2) * 8, -s * Math.PI / 2, i + 1);
 
     // Three stands; the near side stays open for the broadcast camera.
     const concrete = new THREE.MeshStandardMaterial({ color: 0x8d99a8, roughness: 1 });
@@ -102,12 +103,12 @@ export class Stadium {
         }
       }
     };
-    stand(84, 15, (u, r) => [u, -hz - 6.5 - r], 0);
-    for (const s of [-1, 1]) stand(46, 13, (u, r) => [s * (hx + 7.5 + r), u - 2], Math.PI / 2);
+    stand(hx * 2 + 20, 15, (u, r) => [u, -hz - 6.5 - r], 0);
+    for (const s of [-1, 1]) stand(hz * 2 + 4, 13, (u, r) => [s * (hx + 7.5 + r), u - 2], Math.PI / 2);
 
-    const body = new THREE.CapsuleGeometry(0.24, 0.5, 3, 7);
+    const body = new THREE.CapsuleGeometry(0.24, 0.5, 2, 6);
     this.crowd = new THREE.InstancedMesh(body, new THREE.MeshLambertMaterial(), this.seats.length);
-    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 7, 6), new THREE.MeshLambertMaterial(), this.seats.length);
+    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 6, 4), new THREE.MeshLambertMaterial(), this.seats.length);
     this.heads = heads;
     const cols = [0x1f6fe5, 0x1f6fe5, 0xffffff, 0xd7263d, 0xf2c410, 0xf28c28, 0x20304a, 0x2e9e6b].map((c) => new THREE.Color(c));
     const skins = [0xf0c09a, 0xc98d62, 0x8a5636].map((c) => new THREE.Color(c));

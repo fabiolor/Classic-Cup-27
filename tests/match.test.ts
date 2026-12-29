@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DT, PITCH } from '../src/sim/constants';
-import { dist, v3 } from '../src/sim/math';
+import { DT, PITCH, TEAM } from '../src/sim/constants';
+import { dist, hyp, v3 } from '../src/sim/math';
 import { Match } from '../src/sim/match';
 import { Input, noInput } from '../src/sim/types';
 
@@ -9,7 +9,7 @@ function setup(x = 0, z = 0, seed = 7) {
   const m = new Match({ human: [true, false], seed });
   m.piece = null;
   const p = m.players[3];
-  for (const q of m.players) if (q !== p) { q.x = -28; q.z = -18 + q.id * 3; }
+  for (const q of m.players) if (q !== p) { q.x = -40; q.z = -20 + (q.id % TEAM) * 4; }
   p.x = x; p.z = z; p.facing = p.run = 0;
   m.ball.p = v3(x + 0.5, 0.13, z); m.ball.v = v3(); m.owner = 3; m.active[0] = 3;
   return { m, p };
@@ -38,7 +38,7 @@ describe('skills', () => {
     let top = 0, kept = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const { m, p } = setup(-12, 0, seed);
-      const foe = m.players[5]; foe.x = 2; foe.z = 0.3;
+      const foe = m.players[TEAM + 1]; foe.x = 2; foe.z = 0.3;
       while (foe.x - p.x > 3) m.step([{ ...noInput(), mx: 1 }, null]);
       steps(m, 0.05, { mx: 1, skill: true });
       expect(p.act.kind).toBe('heelflick');
@@ -59,13 +59,68 @@ describe('skills', () => {
   });
 });
 
+describe('every button press strikes the ball', () => {
+  for (const key of ['pass', 'lob', 'shoot'] as const) for (const sprint of [false, true]) it(`${key}, sprint ${sprint}, at any moment of the dribble`, () => {
+    for (let wait = 0.5; wait < 1.4; wait += 0.05) {
+      const { m } = setup(PITCH.hx - 32);
+      m.events.length = 0;
+      steps(m, wait, { mx: 1, sprint });
+      steps(m, 0.05, { mx: 1, sprint, [key]: true });
+      steps(m, 0.5, {});
+      expect(m.events.filter((e) => e.kind === 'kick').length, `after ${wait.toFixed(2)} s`).toBe(1);
+    }
+  });
+});
+
+describe('passing', () => {
+  for (const gap of [6, 13, 24]) it(`reaches a team-mate ${gap} m away in the chosen direction with sensible pace`, () => {
+    const { m, p } = setup(-10);
+    const mate = m.players[7];
+    mate.x = p.x + gap * 0.94; mate.z = p.z + gap * 0.34; // 20 degrees off the stick
+    steps(m, 0.1, { mx: 1 });
+    expect(m.passTarget(0)).toBe(mate);
+    steps(m, 0.05, { mx: 1, pass: true });
+    let pace = 0, got = 0;
+    steps(m, 3, {}, () => { if (!got && m.owner === mate.id) got = m.tick; if (!got) pace = hyp(m.ball.v.x, m.ball.v.z); });
+    expect(got).toBeGreaterThan(0);
+    expect(pace).toBeGreaterThan(5); expect(pace).toBeLessThan(13);
+  });
+  it('ignores team-mates outside the chosen direction and plays into space', () => {
+    const { m, p } = setup(-10);
+    m.players[7].x = p.x; m.players[7].z = p.z + 10; // square, while the stick points forward
+    steps(m, 0.1, { mx: 1 });
+    expect(m.passTarget(0)).toBeNull();
+    steps(m, 0.15, { mx: 1, pass: true });
+    expect(m.owner).toBe(-1);
+    expect(Math.abs(Math.atan2(m.ball.v.z, m.ball.v.x))).toBeLessThan(0.1);
+  });
+});
+
+describe('high balls', () => {
+  it('are brought down, not headed back and forth', () => {
+    let heads = 0, rallies = 0;
+    for (let seed = 1; seed <= 2; seed++) {
+      const m = new Match({ human: [false, false], seed, halfSeconds: 45 });
+      let air = false;
+      while (m.phase !== 'end') {
+        m.step();
+        for (const e of m.events) {
+          if (e.kind === 'head') { heads++; if (air) rallies++; air = true; } else if (e.kind === 'touch' || e.kind === 'placed') air = false;
+        }
+        m.events.length = 0;
+      }
+    }
+    expect(heads).toBeLessThan(13); expect(rallies).toBeLessThan(6);
+  }, 20000);
+});
+
 describe('aimed shot', () => {
   it('slows time and narrows the reticle; patience beats haste', () => {
     const goals = (hold: number) => {
       let n = 0;
       for (let seed = 1; seed <= 20; seed++) {
-        const { m } = setup(16, 2, seed);
-        m.players[4].x = 30.5; m.players[4].z = 0;
+        const { m } = setup(PITCH.hx - 16, 2, seed);
+        m.players[TEAM].x = PITCH.hx - 1.5; m.players[TEAM].z = 0;
         steps(m, 0.2, { shoot: true });
         expect(m.aim).not.toBeNull(); expect(m.timescale).toBeLessThan(0.5);
         const wide = m.aim!.blur;
@@ -80,7 +135,7 @@ describe('aimed shot', () => {
     expect(slow).toBeGreaterThan(10); expect(quick).toBeLessThan(slow);
   });
   it('a tap shoots at once without the camera', () => {
-    const { m } = setup(18);
+    const { m } = setup(PITCH.hx - 14);
     steps(m, 0.05, { shoot: true }); steps(m, 0.12, {});
     expect(m.aim).toBeNull(); expect(m.stats[0].shots).toBe(1);
   });

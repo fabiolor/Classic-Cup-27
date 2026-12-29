@@ -1,6 +1,6 @@
 # Classic Cup 27
 
-Prototipo di calcio arcade in vero 3D per browser: 3 contro 3 più portieri, due tempi da 2 minuti.
+Prototipo di calcio arcade in vero 3D per browser: 11 contro 11, due tempi da 2 minuti.
 Fisica realistica per la palla, giocatori volutamente arcade.
 
 ```bash
@@ -26,7 +26,8 @@ npm run build      # un solo file: dist/index.html
 | Pausa / audio | Esc / M | Start / - |
 
 Il dribbling dipende dalla direzione rispetto alla corsa: avanti = colpo di tacco sopra la testa,
-di lato = sterzata, indietro = suola, nessuna = doppio passo. Tiro o passaggio premuti mentre la
+di lato = sterzata, indietro = suola, nessuna = doppio passo. L'anello bianco tratteggiato indica il compagno a cui andrà il passaggio
+nella direzione scelta; se lì non c'è nessuno, la palla va nello spazio. Tiro o passaggio premuti mentre la
 palla è in arrivo diventano colpo al volo o di testa.
 
 ## Struttura

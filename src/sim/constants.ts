@@ -1,7 +1,9 @@
 // World: metres, seconds. x = length (team 0 attacks +x), z = width, y = up.
 export const DT = 1 / 120;
-export const PITCH = { hx: 32, hz: 21 };
-export const AREA = { depth: 11, hz: 13, spot: 9 };
+export const TEAM = 11; // players per side, goalkeeper included (index 0 of each side)
+// Slightly compact for eleven a side: the ball is never far from a goal in a short match.
+export const PITCH = { hx: 41, hz: 27 };
+export const AREA = { depth: 14, hz: 17, spot: 10.5 };
 export const GOAL = { hz: 3.66, h: 2.44, depth: 2, post: 0.07 };
 export const HALF_SECONDS = 120;
 
