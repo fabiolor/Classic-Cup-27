@@ -1,0 +1,283 @@
+import * as THREE from 'three';
+import { clamp, hyp, lerp, smooth } from '../sim/math';
+import type { Player } from '../sim/types';
+
+/**
+ * Procedural articulated player. Every joint is a point in the figure's local space
+ * (x forward, y up, z right); limbs are meshes stretched between points and legs use two-bone IK,
+ * so feet really reach the ball instead of playing a canned clip.
+ */
+type P = THREE.Vector3;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const UP = V(0, 1, 0);
+
+export interface Kit { shirt: number; shorts: number; socks: number; trim: number }
+const SKIN = [0xf0c09a, 0xc98d62, 0x8a5636, 0xe3ab82];
+const HAIR = [0x2a1a10, 0x0f0d0c, 0x15100d, 0x8a5a24];
+
+const caps = new Map<string, THREE.BufferGeometry>();
+function limbGeo(r0: number, r1: number) {
+  const k = `${r0}_${r1}`;
+  let g = caps.get(k);
+  if (!g) {
+    // Unit-length tapered limb with rounded ends, stretched along y at runtime.
+    const pts: THREE.Vector2[] = [];
+    for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, Math.sin(a) * r0), -0.5 - Math.cos(a) * r0 * 0.9)); }
+    for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, Math.cos(a) * r1), 0.5 + Math.sin(a) * r1 * 0.9)); }
+    g = new THREE.LatheGeometry(pts, 12);
+    caps.set(k, g);
+  }
+  return g;
+}
+
+function numberTexture(n: number, fg: string) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d')!;
+  x.font = '900 104px "Arial Black", Arial, sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = fg;
+  x.fillText(String(n), 64, 70);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class Figure {
+  root = new THREE.Group();
+  private phase = Math.random() * 6;
+  private m: Record<string, THREE.Mesh> = {};
+  private lean = 0;
+  private foot = 1; // which foot plays the current touch
+  private lastTouch = 9;
+
+  constructor(p: Player, kit: Kit) {
+    const mat = (c: number, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+    const skin = mat(SKIN[(p.id * 3 + p.team) % 4], 0.6), shirt = mat(kit.shirt), shorts = mat(kit.shorts), socks = mat(kit.socks);
+    const boot = mat(p.gk ? 0x222222 : 0xffffff, 0.35), glove = mat(0xf5f5f5), hair = mat(HAIR[(p.id * 5 + p.team) % 4], 0.9), trim = mat(kit.trim);
+    const add = (name: string, g: THREE.BufferGeometry, mm: THREE.Material) => {
+      const o = new THREE.Mesh(g, mm);
+      o.castShadow = true; this.m[name] = o; this.root.add(o);
+      return o;
+    };
+    add('torso', limbGeo(0.165, 0.205), shirt).scale.x = 0.78;
+    add('hips', limbGeo(0.17, 0.165), shorts);
+    add('neck', limbGeo(0.07, 0.065), skin);
+    const head = add('head', new THREE.SphereGeometry(0.155, 18, 14), skin);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.168, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), hair);
+    h.position.set(-0.018, 0.018, 0); h.rotation.z = 0.55; h.castShadow = true; head.add(h);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), skin); nose.position.set(0.155, -0.01, 0); head.add(nose);
+    for (const z of [-0.055, 0.055]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.019, 8, 6), mat(0x111111, 0.3)); e.position.set(0.14, 0.03, z); head.add(e);
+    }
+    const num = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshStandardMaterial({ map: numberTexture(p.num, '#' + kit.trim.toString(16).padStart(6, '0')), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }));
+    this.m.num = num; this.root.add(num);
+    const ball = (n: string, r: number, mm: THREE.Material) => add(n, new THREE.SphereGeometry(r, 14, 10), mm);
+    ball('yoke', 0.2, shirt).scale.set(0.8, 0.62, 1.12);
+    ball('seat', 0.172, shorts).scale.set(1, 0.85, 1.08);
+    for (const s of ['L', 'R']) {
+      ball('shoulder' + s, 0.092, shirt); ball('elbow' + s, 0.054, p.gk ? shirt : skin);
+      ball('hipj' + s, 0.132, shorts); ball('knee' + s, 0.083, skin);
+      add('sleeve' + s, limbGeo(0.075, 0.085), shirt);
+      add('arm' + s, limbGeo(0.045, 0.055), p.gk ? shirt : skin);
+      add('hand' + s, new THREE.SphereGeometry(p.gk ? 0.085 : 0.056, 10, 8), p.gk ? glove : skin);
+      add('short' + s, limbGeo(0.125, 0.135), shorts);
+      add('thigh' + s, limbGeo(0.082, 0.1), skin);
+      add('shin' + s, limbGeo(0.055, 0.082), socks);
+      add('band' + s, limbGeo(0.078, 0.082), trim);
+      const f = add('boot' + s, new THREE.SphereGeometry(0.09, 12, 8), boot);
+      f.scale.set(1.65, 0.75, 0.85);
+    }
+  }
+
+  private limb(name: string, a: P, b: P) {
+    const o = this.m[name], d = b.clone().sub(a), l = d.length() || 1e-4;
+    o.position.copy(a).addScaledVector(d, 0.5);
+    o.quaternion.setFromUnitVectors(UP, d.divideScalar(l));
+    o.scale.y = l;
+  }
+
+  private joint(a: P, b: P, l1: number, l2: number, pole: P): P {
+    const d = b.clone().sub(a);
+    let L = d.length();
+    const max = (l1 + l2) * 0.998;
+    if (L > max) { b.copy(a).addScaledVector(d, max / L); L = max; }
+    d.normalize();
+    const c = (l1 * l1 - l2 * l2 + L * L) / (2 * L);
+    const h = Math.sqrt(Math.max(0, l1 * l1 - c * c));
+    const n = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
+    return a.clone().addScaledVector(d, c).addScaledVector(n, h);
+  }
+
+  /** `t` is the act time interpolated between simulation ticks. */
+  pose(p: Player, x: number, y: number, z: number, facing: number, ball: { x: number; y: number; z: number }, t: number, dt: number, holding: boolean, aiming: boolean) {
+    this.root.position.set(x, y, z);
+    this.root.rotation.y = -facing;
+    const c = Math.cos(facing), s = Math.sin(facing);
+    const local = (wx: number, wz: number) => [wx * c + wz * s, -wx * s + wz * c];
+    const [bx, bz] = local(ball.x - x, ball.z - z);
+    const b = V(bx, ball.y - y, bz);
+    const speed = hyp(p.vx, p.vz);
+    const [vx, vz] = local(p.vx / (speed || 1), p.vz / (speed || 1));
+    this.phase += ((speed * dt) / (1.25 + speed * 0.19)) * Math.PI * 2;
+    const amp = clamp(speed / 5.2, 0, 1), run = clamp((speed - 5) / 3, 0, 1);
+    const ph = this.phase, a = p.act, k = a.kind;
+    this.lean = lerp(this.lean, amp * (0.09 + 0.1 * run) * vx, Math.min(1, dt * 10));
+
+    const hip = V(0, 0.92 - 0.05 * amp + 0.035 * amp * Math.abs(Math.cos(ph)), 0);
+    const chest = V(this.lean, hip.y + 0.5, vz * amp * 0.08);
+    const feet = [0, 1].map((i) => {
+      const f = ph + i * Math.PI, sn = Math.sin(f), cs = Math.cos(f);
+      const st = -cs * amp * (0.4 + 0.14 * run);
+      const lift = Math.max(0, sn) * amp * (0.22 + 0.2 * run + (0.12 + 0.16 * run) * cs);
+      return V(st * vx, 0.08 + lift, (i ? 1 : -1) * (0.13 - 0.04 * amp) + st * vz);
+    });
+    const hands = [0, 1].map((i) => {
+      const sw = Math.cos(ph + i * Math.PI) * amp * 0.36;
+      return V(chest.x + sw + 0.08, chest.y - 0.44 + amp * 0.17 + Math.max(0, sw) * 0.35, (i ? 1 : -1) * (0.33 - amp * 0.04));
+    });
+    let headTilt = 0;
+    const pole = V(1, 0.1, 0);
+
+    // Close control: the nearer foot goes to the ball on each touch.
+    if (p.touchT < this.lastTouch) this.foot = b.z > 0 ? 1 : 0;
+    this.lastTouch = p.touchT;
+    if (p.touchT < 0.18 && (k === 'none' || k === 'cut' || k === 'dragback') && b.length() < 1.3 && b.y < 0.8) {
+      const w = 1 - smooth(Math.abs(p.touchT - 0.03) / 0.15);
+      feet[this.foot].lerp(V(b.x - (k === 'dragback' ? -0.05 : 0.15), Math.max(0.09, b.y - 0.02 + (k === 'dragback' ? 0.15 : 0)), b.z), w);
+    }
+
+    const armsOut = (w: number) => {
+      hands[0].lerp(V(chest.x - 0.12, chest.y - 0.12, -0.62), w); hands[1].lerp(V(chest.x - 0.12, chest.y - 0.12, 0.62), w);
+    };
+
+    if ((k === 'shot' || k === 'pass' || k === 'lob' || k === 'volley') && a.dur) {
+      const big = k === 'pass' ? 0.55 : 1;
+      const back = V(-0.52 * big, 0.12 + 0.42 * big, 0.14);
+      const hit = b.length() < 1.5 ? V(b.x - 0.14, Math.max(0.09, b.y), b.z) : V(0.35, 0.12, 0.12);
+      const through = V(0.62 * big + 0.1, 0.18 + 0.62 * big, 0.02);
+      feet[0].lerp(V(-0.02, 0.08, -0.14), 0.7);
+      if (t < a.contact) {
+        const u = t / a.contact;
+        feet[1] = u < 0.55 ? feet[1].clone().lerp(back, smooth(u / 0.55)) : back.clone().lerp(hit, smooth((u - 0.55) / 0.45));
+      } else {
+        const u = (t - a.contact) / (a.dur - a.contact);
+        feet[1] = u < 0.4 ? V(0.36, 0.14, 0.1).lerp(through, smooth(u / 0.4)) : through.clone().lerp(feet[1], smooth((u - 0.4) / 0.6));
+      }
+      const w = Math.sin(Math.min(1, t / a.dur) * Math.PI) * big;
+      chest.x -= 0.12 * w; chest.z -= 0.06 * w; hip.y -= 0.03 * w;
+      armsOut(w * 0.85);
+    } else if (aiming) {
+      hip.y -= 0.04; chest.x += 0.1; armsOut(0.45);
+      feet[0].set(0.05, 0.08, -0.15); feet[1].set(-0.34, 0.12, 0.14);
+    } else if (k === 'heelflick') {
+      // 1: right foot rolls the ball up the back of the left calf. 2: hop, left heel whips it overhead.
+      const u = t / a.contact;
+      const behind = V(-0.3, 0.2, -0.1);
+      if (u < 1) {
+        const w = smooth(u * 3);
+        feet[1].lerp(V(b.x + (u < 0.45 ? 0.02 : -0.17), b.y + (u < 0.45 ? 0.15 : -0.02), b.z + 0.02), w);
+        feet[0].lerp(V(lerp(-0.02, -0.12, u), 0.08 + 0.06 * smooth((u - 0.7) / 0.3), b.z * 0.4 - 0.04), w);
+        hip.y += 0.05 * smooth((u - 0.6) / 0.4); chest.x += 0.16 * w;
+        armsOut(0.75 * w);
+      } else {
+        const v = clamp((t - a.contact) / (a.dur - a.contact), 0, 1);
+        const kick = Math.sin(clamp(v * 1.7, 0, 1) * Math.PI);
+        feet[0].lerp(behind.set(-0.5, 0.78, -0.08), kick);
+        feet[1].lerp(V(0.2, 0.08, 0.12), 1 - v);
+        hip.y += 0.14 * kick; chest.x += 0.2 * (1 - v);
+        headTilt = -0.55 * Math.sin(v * Math.PI); // eyes follow the ball over the head
+        armsOut(0.9 * (1 - v));
+      }
+    } else if (k === 'stepover') {
+      const u = t / a.dur, an = u * Math.PI * 2;
+      const f = u < 0.5 ? 1 : 0, sgn = f ? 1 : -1;
+      feet[f].set(b.x + Math.cos(an * 2) * -0.22, 0.2 + Math.sin(u * Math.PI * 2 % Math.PI) * 0.12, b.z + sgn * Math.sin(an) * 0.3 * sgn);
+      chest.z += Math.sin(an) * 0.2; hip.y -= 0.08; armsOut(0.6);
+    } else if (k === 'cut') {
+      const w = Math.sin(clamp(t / a.dur, 0, 1) * Math.PI);
+      hip.y -= 0.13 * w; chest.x += 0.08 * w; hip.z -= 0.1 * w * vz; chest.z += vz * 0.2 * w; armsOut(w * 0.8);
+    } else if (k === 'dragback') {
+      const w = Math.sin(clamp(t / a.dur, 0, 1) * Math.PI);
+      hip.y -= 0.1 * w; armsOut(w * 0.8);
+    } else if (k === 'slide') {
+      const w = smooth(t / 0.12) * (1 - smooth((t - 0.72) / 0.23));
+      hip.lerp(V(-0.12, 0.24, 0), w); chest.lerp(V(-0.55, 0.52, -0.08), w);
+      feet[1].lerp(V(0.76, 0.14, 0.08), w); feet[0].lerp(V(0.22, 0.14, -0.2), w);
+      hands[0].lerp(V(-0.72, 0.08, -0.32), w); hands[1].lerp(V(-0.4, 0.72, 0.5), w);
+    } else if (k === 'poke') {
+      const w = Math.sin(clamp(t / a.dur, 0, 1) * Math.PI);
+      hip.y -= 0.16 * w; feet[1].lerp(V(0.72, 0.1, 0.05), w); feet[0].lerp(V(-0.3, 0.08, -0.14), w); chest.x -= 0.02; armsOut(w * 0.7);
+    } else if (k === 'stumble') {
+      const w = smooth(t / 0.2) * (1 - smooth((t - 0.72) / 0.28));
+      hip.lerp(V(0, 0.17, 0), w); chest.lerp(V(0.5, 0.2, 0), w);
+      feet[0].lerp(V(-0.75, 0.2, -0.15), w); feet[1].lerp(V(-0.7, 0.42, 0.15), w);
+      hands[0].lerp(V(0.85, 0.08, -0.3), w); hands[1].lerp(V(0.9, 0.1, 0.25), w);
+    } else if (k === 'dive') {
+      const side = a.x * Math.sign(c || 1); // facing is +-x for a keeper on his line
+      const u = clamp(t / Math.max(a.contact, 0.12), 0, 1);
+      const fall = smooth((t - a.contact - 0.08) / 0.25), up = 1 - smooth((t - a.dur + 0.2) / 0.2);
+      const hy = lerp(lerp(1.1, a.y, u), Math.min(a.y, 0.2), fall), reach = lerp(0.15, a.z, u);
+      const flat = smooth(u) * clamp(reach / 0.9, 0.15, 1) * up;
+      hip.lerp(V(0, lerp(0.5, 0.2, fall) + hy * 0.16 * (1 - fall), -side * 0.05), flat);
+      chest.lerp(V(0.03, lerp(0.35 + hy * 0.42, 0.22, fall), side * 0.45), flat);
+      const target = V(0.15, hy, side * reach);
+      hands[0].lerp(target.clone().add(V(0, 0.08, -0.09)), up); hands[1].lerp(target.clone().add(V(0, -0.06, 0.09)), up);
+      feet[0].lerp(V(-0.12, lerp(0.35, 0.14, fall), -side * 0.75), flat); feet[1].lerp(V(0.06, lerp(0.22, 0.1, fall), -side * 0.68), flat);
+    } else if (k === 'header') {
+      const u = clamp(t / a.dur, 0, 1), w = Math.sin(u * Math.PI);
+      chest.x += lerp(-0.16, 0.24, smooth(u * 2.4)) * w; headTilt = 0.4 * w;
+      feet[0].lerp(V(-0.28, 0.3, -0.1), w * 0.8); feet[1].lerp(V(-0.16, 0.2, 0.1), w * 0.8); armsOut(w);
+    } else if (k === 'celebrate') {
+      const j = Math.abs(Math.sin(t * 7 + p.id));
+      this.root.position.y += j * 0.28;
+      hands[0].set(0.05, 1.95, -0.32); hands[1].set(0.05, 1.95, 0.32); headTilt = -0.25;
+    } else if (k === 'throw') {
+      const u = clamp(t / a.dur, 0, 1);
+      hands[1].set(lerp(-0.35, 0.7, smooth(u * 1.6)), lerp(1.75, 1.2, u), 0.25); feet[0].lerp(V(0.35, 0.08, -0.12), 0.8);
+    } else if (holding) {
+      hands[0].set(b.x - 0.02, b.y, b.z - 0.15); hands[1].set(b.x - 0.02, b.y, b.z + 0.15);
+    } else if (p.gk && speed < 3) {
+      hip.y -= 0.12; chest.x += 0.14; hands[0].set(0.34, 0.95, -0.4); hands[1].set(0.34, 0.95, 0.4);
+      feet[0].z = -0.24; feet[1].z = 0.24;
+    }
+
+    // ---- skin the skeleton
+    const spine = chest.clone().sub(hip).normalize();
+    const neck = chest.clone().addScaledVector(spine, 0.12);
+    this.limb('torso', hip.clone().addScaledVector(spine, 0.14), chest.clone().addScaledVector(spine, -0.08));
+    this.limb('hips', hip.clone().addScaledVector(spine, -0.02), hip.clone().addScaledVector(spine, 0.06));
+    this.limb('neck', chest, neck);
+    const tilt = this.m.torso.quaternion;
+    this.m.yoke.position.copy(chest).addScaledVector(spine, -0.03); this.m.yoke.quaternion.copy(tilt);
+    this.m.seat.position.copy(hip).addScaledVector(spine, -0.03); this.m.seat.quaternion.copy(tilt);
+    const head = this.m.head;
+    head.position.copy(neck).addScaledVector(spine, 0.13);
+    head.rotation.set(0, 0, -headTilt - (chest.x - hip.x) * 0.5);
+    if (k !== 'dive' && k !== 'stumble' && k !== 'slide') head.rotation.y = clamp(-Math.atan2(b.z, b.x), -0.9, 0.9);
+    const num = this.m.num;
+    const back = V(-1, 0, 0).addScaledVector(spine, spine.x).normalize();
+    num.position.copy(hip).lerp(chest, 0.66).addScaledVector(back, 0.18);
+    const q = new THREE.Matrix4().makeBasis(spine.clone().cross(back).normalize(), spine, back);
+    num.quaternion.setFromRotationMatrix(q);
+    const lateral = V(0, 0, 1).addScaledVector(spine, -spine.z).normalize();
+    for (const i of [0, 1]) {
+      const n = i ? 'R' : 'L', sg = i ? 1 : -1;
+      const sh = chest.clone().addScaledVector(spine, -0.02).addScaledVector(lateral, sg * 0.21);
+      const el = this.joint(sh, hands[i], 0.28, 0.27, V(-1, -0.4, sg * 0.5));
+      this.limb('sleeve' + n, el.clone().lerp(sh, 0.4), sh);
+      this.limb('arm' + n, hands[i], el);
+      this.m['shoulder' + n].position.copy(sh); this.m['elbow' + n].position.copy(el);
+      this.m['hand' + n].position.copy(hands[i]);
+      const hp = hip.clone().addScaledVector(lateral, sg * 0.1);
+      const knee = this.joint(hp, feet[i], 0.44, 0.43, pole);
+      this.m['hipj' + n].position.copy(hp); this.m['knee' + n].position.copy(knee);
+      this.limb('short' + n, knee.clone().lerp(hp, 0.42), hp);
+      this.limb('thigh' + n, knee, hp);
+      this.limb('shin' + n, feet[i], knee);
+      this.limb('band' + n, knee.clone().lerp(feet[i], 0.17), knee.clone().lerp(feet[i], 0.1));
+      const bt = this.m['boot' + n];
+      bt.position.copy(feet[i]).add(V(0.05, -0.015, 0));
+      bt.rotation.z = -clamp((feet[i].y - 0.08) * 1.6, 0, 1.1) * (feet[i].x < 0 ? 1 : -0.4);
+    }
+  }
+}

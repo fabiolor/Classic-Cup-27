@@ -1,0 +1,186 @@
+import * as THREE from 'three';
+import { BALL, DT, PITCH } from '../sim/constants';
+import { cloneBall, flightStep, solveShot } from '../sim/ball';
+import { clamp, hyp, lerp, smooth, v3, wrap } from '../sim/math';
+import { Match, dirOf } from '../sim/match';
+import type { Aim } from '../sim/types';
+import { Figure, Kit } from './figure';
+import { Stadium, ballMesh } from './stadium';
+
+export const KITS: { name: string; code: string; css: string; kit: Kit; gk: Kit }[] = [
+  { name: 'Italia', code: 'ITA', css: '#1f6fe5', kit: { shirt: 0x1f6fe5, shorts: 0xffffff, socks: 0x1f6fe5, trim: 0xffffff }, gk: { shirt: 0xf2c410, shorts: 0x222831, socks: 0xf2c410, trim: 0x222831 } },
+  { name: 'Spagna', code: 'SPA', css: '#d7202f', kit: { shirt: 0xd7202f, shorts: 0x17234d, socks: 0x17234d, trim: 0xffd034 }, gk: { shirt: 0x35c9a5, shorts: 0x15181d, socks: 0x35c9a5, trim: 0x15181d } },
+];
+
+interface Snap { p: number[][]; b: number[]; }
+const shoot = (m: Match): Snap => ({ p: m.players.map((p) => [p.x, p.y, p.z, p.facing]), b: [m.ball.p.x, m.ball.p.y, m.ball.p.z] });
+
+export class View {
+  renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private cam = new THREE.PerspectiveCamera(34, 1, 0.3, 400);
+  private stadium = new Stadium();
+  private figs: Figure[] = [];
+  private ball = ballMesh(BALL.r);
+  private prev!: Snap;
+  private sun: THREE.DirectionalLight;
+  private marker: THREE.Mesh;
+  private ring: THREE.Mesh;
+  private reticle = new THREE.Group();
+  private blurRing: THREE.Mesh;
+  private dots: THREE.InstancedMesh;
+  private time = 0;
+  // camera state
+  private focus = { x: 0, z: 0 };
+  private zoom = 0;
+  private swing = 0; // 0 = broadcast, 1 = behind the shooter
+  private linger = 0;
+  private anchor = { x: 0, z: 0, d: 1 };
+  private shake = 0;
+  match!: Match;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.scene.background = new THREE.Color(0x8fd0f5);
+    this.scene.fog = new THREE.Fog(0x8fd0f5, 90, 220);
+    this.scene.add(new THREE.HemisphereLight(0xdff1ff, 0x5c8a45, 1.5));
+    const sun = (this.sun = new THREE.DirectionalLight(0xfff0d2, 3.4));
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 24, bottom: -24, near: 1, far: 90 });
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+    this.scene.add(sun, sun.target, this.stadium.group, this.ball);
+
+    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 4), new THREE.MeshBasicMaterial({ color: 0xffe14a }));
+    this.marker.rotation.x = Math.PI;
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 36), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.ring.rotation.x = -Math.PI / 2;
+    const over = { transparent: true, depthTest: false, side: THREE.DoubleSide };
+    this.blurRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.95, ...over }));
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: 0xff2f4f, opacity: 0.28, ...over }));
+    this.blurRing.add(fill);
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.09, 20), new THREE.MeshBasicMaterial({ color: 0xff2f4f, ...over }));
+    this.reticle.add(this.blurRing, dot);
+    this.reticle.renderOrder = 10; this.reticle.rotation.y = Math.PI / 2;
+    this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }), 24);
+    this.dots.frustumCulled = false;
+    this.scene.add(this.marker, this.ring, this.reticle, this.dots);
+    this.resize();
+    addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setSize(w, h, false);
+    this.cam.aspect = w / h;
+  }
+
+  setMatch(m: Match) {
+    for (const f of this.figs) this.scene.remove(f.root);
+    this.match = m;
+    this.figs = m.players.map((p) => new Figure(p, p.gk ? KITS[p.team].gk : KITS[p.team].kit));
+    for (const f of this.figs) this.scene.add(f.root);
+    this.prev = shoot(m);
+    this.focus = { x: 0, z: 0 }; this.swing = this.linger = 0;
+  }
+
+  /** Call right before each simulation step, so frames can be interpolated between ticks. */
+  snapshot() { this.prev = shoot(this.match); }
+  /** Positions jumped (restart): do not interpolate across the cut. */
+  cut() { this.prev = shoot(this.match); this.focus = { x: this.match.ball.p.x, z: this.match.ball.p.z }; this.swing = this.linger = 0; }
+  aimedShot() { this.linger = 0.85; }
+  goal() { this.stadium.cheer(); this.shake = 0.5; }
+  hitPost() { this.shake = Math.max(this.shake, 0.3); }
+  get swinging() { return this.swing > 0.06; }
+
+  render(alpha: number, dt: number, draw = true) {
+    const m = this.match, a = this.prev;
+    this.time += dt;
+    const bx = lerp(a.b[0], m.ball.p.x, alpha), by = lerp(a.b[1], m.ball.p.y, alpha), bz = lerp(a.b[2], m.ball.p.z, alpha);
+    this.ball.position.set(bx, by, bz);
+    const w = m.ball.w, ws = hyp(w.x, w.y, w.z), sdt = dt * m.timescale;
+    if (ws > 0.01) this.ball.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(w.x / ws, w.y / ws, w.z / ws), ws * sdt));
+    m.players.forEach((p, i) => {
+      const q = a.p[i];
+      this.figs[i].pose(p, lerp(q[0], p.x, alpha), lerp(q[1], p.y, alpha), lerp(q[2], p.z, alpha), q[3] + wrap(p.facing - q[3]) * alpha,
+        { x: bx, y: by, z: bz }, p.act.t - DT * (1 - alpha), sdt, m.piece?.kind === 'keeper' && m.piece.taker === p.id, m.aim?.id === p.id);
+    });
+
+    const act = m.human[0] ? m.players[m.active[0]] : null;
+    this.marker.visible = this.ring.visible = !!act && !m.aim && m.phase === 'play' && this.swing < 0.5;
+    if (act) {
+      const r = this.figs[act.id].root.position;
+      this.marker.position.set(r.x, r.y + 2.25 + Math.sin(this.time * 6) * 0.06, r.z);
+      this.ring.position.set(r.x, 0.03, r.z);
+    }
+    this.drawAim(m, m.aim);
+    this.camera(m, bx, bz, dt);
+    this.sun.target.position.set(this.focus.x, 0, this.focus.z * 0.5);
+    this.sun.position.set(this.focus.x + 16, 34, this.focus.z * 0.5 + 20);
+    this.stadium.update(this.time, dt);
+    if (draw) this.renderer.render(this.scene, this.cam);
+  }
+
+  private drawAim(m: Match, aim: Aim | null) {
+    this.reticle.visible = this.dots.visible = !!aim;
+    if (!aim) return;
+    const p = m.players[aim.id], d = dirOf(p.team);
+    this.reticle.position.set(d * PITCH.hx, aim.y, aim.z);
+    this.blurRing.scale.setScalar(Math.max(0.12, aim.blur));
+    // Same solver as the real strike, so the curl shown is the curl you get.
+    const spin = v3(0, -aim.curl * 58, d * 12);
+    const b = cloneBall(m.ball);
+    b.w = spin; b.v = solveShot(b.p, v3(d * PITCH.hx, aim.y, aim.z), 28, spin);
+    const mat = new THREE.Matrix4();
+    let i = 0;
+    for (let k = 0; i < 24; k++) {
+      flightStep(b, DT);
+      if ((b.p.x - d * PITCH.hx) * d > 0) break;
+      if (k % 4 === 3) { mat.makeTranslation(b.p.x, b.p.y, b.p.z); this.dots.setMatrixAt(i++, mat); }
+    }
+    this.dots.count = i;
+    this.dots.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Broadcast camera, plus a fast swing around the pitch to sit behind the shooter. */
+  private camera(m: Match, bx: number, bz: number, dt: number) {
+    const ez = (r: number) => 1 - Math.exp(-r * dt);
+    let fx = clamp(bx + clamp(m.ball.v.x * 0.22, -4, 4), -PITCH.hx + 7, PITCH.hx - 7), fz = bz * 0.62;
+    let zoom = 0;
+    if (m.phase === 'goal' && m.scorer >= 0) { fx = m.players[m.scorer].x; fz = m.players[m.scorer].z; zoom = 1; }
+    this.focus.x = lerp(this.focus.x, fx, ez(4.2)); this.focus.z = lerp(this.focus.z, fz, ez(3.2));
+    this.zoom = lerp(this.zoom, zoom, ez(2.2));
+
+    if (m.aim) {
+      const p = m.players[m.aim.id];
+      this.anchor = { x: p.x, z: p.z, d: dirOf(p.team) };
+      this.linger = Math.max(this.linger, 0.01);
+    } else this.linger -= dt;
+    const on = !!m.aim || this.linger > 0;
+    this.swing = clamp(this.swing + (on ? dt / 0.3 : -dt / 0.42), 0, 1);
+    const k = smooth(this.swing);
+
+    const tvLook = new THREE.Vector3(this.focus.x, 0.6 + this.zoom * 0.5, this.focus.z);
+    const wide = clamp(1.55 / this.cam.aspect, 1, 1.7);
+    const tvOff = new THREE.Vector3(0, lerp(14.5, 4, this.zoom), lerp(27, 11, this.zoom)).multiplyScalar(wide);
+    const { x, z, d } = this.anchor;
+    // Look along the line to goal, slightly offset so the shooter does not hide the target.
+    const gx = d * PITCH.hx - x, L = hyp(gx, z) || 1, nx = gx / L, nz = -z / L;
+    const side = 1.15;
+    const aimLook = new THREE.Vector3(x + nx * 7 - nz * side * 0.4, 1.25, z + nz * 7 + nx * side * 0.4);
+    const aimPos = new THREE.Vector3(x - nx * 4.6 - nz * side, 2.35, z - nz * 4.6 + nx * side);
+    const A = new THREE.Spherical().setFromVector3(tvOff), B = new THREE.Spherical().setFromVector3(aimPos.clone().sub(aimLook));
+    const sph = new THREE.Spherical(lerp(A.radius, B.radius, k), lerp(A.phi, B.phi, k), A.theta + wrap(B.theta - A.theta) * k);
+    const look = tvLook.lerp(aimLook, k);
+    this.cam.position.setFromSpherical(sph).add(look);
+    this.shake = Math.max(0, this.shake - dt);
+    if (this.shake) this.cam.position.y += Math.sin(this.time * 60) * this.shake * 0.12;
+    this.cam.fov = lerp(34, 46, k);
+    this.cam.updateProjectionMatrix();
+    this.cam.lookAt(look);
+  }
+}

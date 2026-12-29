@@ -1,0 +1,146 @@
+import { AIM, DT, PITCH } from './sim/constants';
+import { Match } from './sim/match';
+import { LEVELS } from './sim/types';
+import { View, KITS } from './render/view';
+import { Controls } from './controls';
+import { Sound } from './audio';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const view = new View($<HTMLCanvasElement>('c'));
+const controls = new Controls(), sound = new Sound();
+let level = 1, state: 'menu' | 'play' | 'pause' = 'menu', acc = 0, last = performance.now();
+let match = demo();
+
+function demo() {
+  const m = new Match({ human: [false, false], seed: Date.now() & 0xffff });
+  view.setMatch(m);
+  return m;
+}
+
+function start(human: boolean) {
+  sound.start();
+  match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff });
+  view.setMatch(match);
+  state = 'play'; acc = 0;
+  $('menu').hidden = true; $('score').hidden = false; $('hint').hidden = !human;
+  ($('go') as HTMLButtonElement).blur();
+}
+
+function menu(title: string, sub: string, resume = false) {
+  $('ttl').textContent = title; $('sub').textContent = sub;
+  $('go').textContent = resume ? 'Riprendi' : 'Gioca';
+  $('watch').textContent = resume ? 'Abbandona la partita' : 'Guarda CPU contro CPU';
+  $('menu').hidden = false; $('hint').hidden = true; $('timer').hidden = true;
+  $('go').focus();
+}
+const HOME = ['Classic Cup 27', 'Prototipo 3 contro 3. Attacchi sempre verso destra.'] as const;
+
+function toggle() {
+  if (state === 'play') { state = 'pause'; menu('Pausa', `${KITS[0].name} ${match.score[0]} - ${match.score[1]} ${KITS[1].name}`, true); }
+  else if (state === 'pause') { state = 'play'; $('menu').hidden = true; $('hint').hidden = !match.human[0]; }
+}
+$('go').onclick = () => (state === 'pause' ? toggle() : start(true));
+$('watch').onclick = () => {
+  if (state !== 'pause') return start(false);
+  state = 'menu'; match = demo(); $('score').hidden = true; menu(...HOME);
+};
+controls.onKey = (k) => {
+  if (k === 'Escape' || k === 'KeyP') toggle();
+  if (k === 'KeyM') sound.toggle();
+  if (k === 'PadA' && state !== 'play') $('go').click();
+};
+LEVELS.forEach((l, i) => {
+  const b = document.createElement('button');
+  b.className = 'lv'; b.textContent = l.name;
+  b.onclick = () => { level = i; paint(); };
+  $('lv').append(b);
+});
+const paint = () => [...$('lv').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === level)));
+paint();
+
+let msgT = 0;
+function say(text: string, long = false) {
+  const m = $('msg');
+  m.className = ''; void m.offsetWidth;
+  m.textContent = text; m.className = long ? 'on long' : 'on';
+  clearTimeout(msgT);
+  msgT = window.setTimeout(() => (m.className = ''), long ? 3400 : 1500);
+}
+
+const PIECES: Record<string, string> = { corner: 'Corner!', freekick: 'Punizione', penalty: 'Rigore!', goalkick: '', kickin: '', kickoff: '' };
+function events() {
+  for (const e of match.events) {
+    if (state === 'play') sound.play(e);
+    if (e.kind === 'placed') view.cut();
+    if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); controls.muteHeld(); }
+    if (e.kind === 'goal') view.goal();
+    if (e.kind === 'post') view.hitPost();
+    if (state !== 'play') continue;
+    if (e.kind === 'goal') say('GOL!', true);
+    if (e.kind === 'post') say('Palo!');
+    if (e.kind === 'half') say('Fine primo tempo', true);
+    if (e.kind === 'end') say('Fischio finale', true);
+    if (e.kind === 'placed' && PIECES[e.text!]) say(PIECES[e.text!]);
+  }
+  match.events.length = 0;
+}
+
+let shown = '';
+function hud() {
+  const left = Math.max(0, Math.ceil(match.halfSeconds - match.time));
+  $('sc').textContent = `${match.score[0]} - ${match.score[1]}`;
+  $('ck').textContent = `${match.half}T ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const a = match.aim;
+  $('timer').hidden = !a;
+  if (a) ($('timer').firstElementChild as HTMLElement).style.width = `${(1 - a.t / AIM.max) * 100}%`;
+  if (!match.human[0]) return;
+  const pad = controls.usingPad, act = match.active[0];
+  const k = (key: string, b: string, t: string) => `<span><kbd>${pad ? b : key}</kbd>${t}</span>`;
+  const mine = match.owner === act || match.receiver === act || match.piece?.team === 0 || (match.owner < 0 && match.lastTouch === 0);
+  const near = act >= 0 && match.goalDist(match.players[act], 0) < AIM.range;
+  const h = a ? k('WASD', 'Stick', 'mira') + k('J', 'LB', 'effetto a sinistra') + k('L', 'RB', 'effetto a destra') + k('K', 'B', 'rilascia per tirare')
+    : mine ? k('J', 'A', 'passa') + k('K', 'B', near ? 'tira, tieni per mirare' : 'tira') + k('L', 'X', near ? 'cross o pallonetto' : 'lancio') + k('Spazio', 'Y', 'dribbling')
+    : k('J', 'A', 'cambia') + k('L', 'X', 'contrasto') + k('K', 'B', 'scivolata') + k('Shift', 'RT', 'scatto');
+  if (h !== shown) $('hint').innerHTML = shown = h;
+}
+
+let frozen = false; // tests drive time by hand
+function frame(now: number) {
+  if (frozen) return;
+  requestAnimationFrame(frame);
+  advance(Math.min(0.05, (now - last) / 1000));
+  last = now;
+}
+
+function advance(dt: number, draw = true) {
+  const input = controls.read(!!match.aim);
+  if (state !== 'pause') {
+    acc += dt * match.timescale;
+    while (acc >= DT) {
+      acc -= DT;
+      view.snapshot();
+      const aiming = !!match.aim;
+      match.step([match.human[0] ? input : null, null]);
+      if (!aiming && match.aim) { controls.muteHeld(); input.mx = input.mz = 0; acc *= AIM.timescale; }
+      events();
+    }
+    if (match.phase === 'end') {
+      if (state === 'menu') match = demo();
+      else {
+        const [a, b] = match.score, s = match.stats[0], human = match.human[0];
+        state = 'menu';
+        menu(human ? (a > b ? 'Vittoria!' : a < b ? 'Sconfitta' : 'Pareggio') : 'Finita',
+          `${KITS[0].name} ${a} - ${b} ${KITS[1].name}. Tiri ${s.shots} a ${match.stats[1].shots}, dribbling ${s.skills}, palle rubate ${s.steals}.`);
+        match = demo(); $('score').hidden = true;
+      }
+    }
+  }
+  sound.mood(state === 'play' ? Math.max(0, Math.abs(match.ball.p.x) / PITCH.hx - 0.35) * 1.4 : 0);
+  view.render(state === 'pause' ? 1 : acc / DT, state === 'pause' ? 0 : dt, draw);
+  if (state === 'play') hud();
+}
+
+declare global { interface Window { game: unknown } }
+/** Console and test hook. */
+window.game = { get match() { return match; }, view, start, advance, freeze: () => { frozen = true; } };
+requestAnimationFrame((n) => { last = n; frame(n); });

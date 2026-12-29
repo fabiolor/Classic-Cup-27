@@ -1,0 +1,37 @@
+# Classic Cup 27
+
+Prototipo di calcio arcade in vero 3D per browser: 3 contro 3 più portieri, due tempi da 2 minuti.
+Fisica realistica per la palla, giocatori volutamente arcade.
+
+```bash
+npm install
+npm run dev        # gioco in locale
+npm test           # fisica, dribbling, tiro, regole
+npm run simulate   # partite CPU contro CPU senza grafica, con statistiche medie
+npm run build      # un solo file: dist/index.html
+```
+
+`npm run simulate -- 40 2` gioca 40 partite a livello Difficile (0 Facile, 1 Normale, 2 Difficile).
+
+## Comandi
+
+| Azione | Tastiera | Gamepad |
+|---|---|---|
+| Movimento / scatto | WASD o frecce / Shift | Stick / RT |
+| Passaggio, in difesa cambio giocatore | J | A |
+| Tiro, in difesa scivolata | K | B |
+| Mira: tieni premuto entro 25 m dalla porta | K, con J e L per l'effetto | B, con LB e RB |
+| Cross, lancio, pallonetto; in difesa contrasto | L | X |
+| Dribbling | Spazio | Y |
+| Pausa / audio | Esc / M | Start / - |
+
+Il dribbling dipende dalla direzione rispetto alla corsa: avanti = colpo di tacco sopra la testa,
+di lato = sterzata, indietro = suola, nessuna = doppio passo. Tiro o passaggio premuti mentre la
+palla è in arrivo diventano colpo al volo o di testa.
+
+## Struttura
+
+- `src/sim`: simulazione a passo fisso (120 Hz), riproducibile dal seme, senza DOM né Three.js.
+  `ball.ts` fisica della palla, `match.ts` regole e azioni, `ai.ts` IA, `constants.ts` valori da tarare.
+- `src/render`: `view.ts` scena e camere, `figure.ts` giocatori procedurali con IK, `stadium.ts` stadio.
+- `src/controls.ts`, `src/audio.ts`, `src/main.ts`: input, suoni sintetizzati, ciclo di gioco e HUD.
