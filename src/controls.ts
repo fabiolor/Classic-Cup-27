@@ -5,7 +5,7 @@ const MOVE: Record<string, [number, number]> = {
   KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1],
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 };
-const USED = new Set([...Object.keys(MOVE), 'KeyJ', 'KeyK', 'KeyL', 'Space', 'ShiftLeft', 'ShiftRight']);
+const USED = new Set([...Object.keys(MOVE), 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Space', 'ShiftLeft', 'ShiftRight']);
 
 /** Keyboard and gamepad merged into one simulation input. */
 export class Controls {
@@ -34,15 +34,17 @@ export class Controls {
    * ignored until released, otherwise the run would drag the reticle (and vice versa).
    */
   muteHeld() {
-    for (const k of this.keys) if (MOVE[k]) this.muted.add(k);
+    // L is both sprint and right curl: a sprint held into the aim must not bend the shot.
+    for (const k of this.keys) if (MOVE[k] || k === 'KeyL') this.muted.add(k);
     this.padMute = hyp(...this.padStick) > 0.25 ? [...this.padStick] : null;
   }
 
   read(aiming: boolean): Input {
     const i = noInput(), on = (c: string) => this.keys.has(c) || this.pressed.has(c);
     for (const k in MOVE) if (on(k) && !this.muted.has(k)) { i.mx += MOVE[k][0]; i.mz += MOVE[k][1]; }
-    i.sprint = on('ShiftLeft') || on('ShiftRight');
-    i.pass = on('KeyJ'); i.shoot = on('KeyK'); i.lob = on('KeyL'); i.skill = on('Space');
+    i.sprint = (on('KeyL') && !aiming) || on('ShiftLeft') || on('ShiftRight');
+    i.skill = on('KeyH') || on('Space'); i.pass = on('KeyJ'); i.shoot = on('KeyK');
+    i.lob = aiming && on('KeyL') && !this.muted.has('KeyL');
     this.pressed.clear();
 
     let pads: (Gamepad | null)[] = [];

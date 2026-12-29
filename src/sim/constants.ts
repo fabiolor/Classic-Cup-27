@@ -28,6 +28,8 @@ export const PLAYER = {
   foot: 0.8, // reach of a dribble touch
 };
 
+export const LOB_HOLD = 0.17; // seconds: a shorter press on pass is a ground pass, a longer one a cross
+
 export const AIM = {
   hold: 0.12, // seconds of button hold before the shot camera kicks in
   max: 1.5, // real seconds available to aim

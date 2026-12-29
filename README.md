@@ -17,12 +17,12 @@ npm run build      # un solo file: dist/index.html
 
 | Azione | Tastiera | Gamepad |
 |---|---|---|
-| Movimento / scatto | WASD o frecce / Shift | Stick / RT |
-| Passaggio, in difesa cambio giocatore | J | A |
-| Tiro, in difesa scivolata | K | B |
-| Mira: tieni premuto entro 25 m dalla porta | K, con J e L per l'effetto | B, con LB e RB |
-| Cross, lancio, pallonetto; in difesa contrasto | L | X |
-| Dribbling | Spazio | Y |
+| Movimento | WASD o frecce | Stick |
+| Dribbling, in difesa contrasto | H | Y |
+| Passaggio; tenuto premuto: cross, lancio, pallonetto. In difesa cambio giocatore | J | A (cross anche X) |
+| Tiro; tenuto premuto entro 25 m: mira. In difesa scivolata | K | B |
+| Scatto | L | RT |
+| Effetto durante la mira | J e L | LB e RB |
 | Pausa / audio | Esc / M | Start / - |
 
 Il dribbling dipende dalla direzione rispetto alla corsa: avanti = colpo di tacco sopra la testa,

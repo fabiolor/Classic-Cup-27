@@ -90,9 +90,28 @@ describe('passing', () => {
     m.players[7].x = p.x; m.players[7].z = p.z + 10; // square, while the stick points forward
     steps(m, 0.1, { mx: 1 });
     expect(m.passTarget(0)).toBeNull();
-    steps(m, 0.15, { mx: 1, pass: true });
+    steps(m, 0.05, { mx: 1, pass: true }); steps(m, 0.1, { mx: 1 });
     expect(m.owner).toBe(-1);
     expect(Math.abs(Math.atan2(m.ball.v.z, m.ball.v.x))).toBeLessThan(0.1);
+  });
+});
+
+describe('one button for pass and cross', () => {
+  it('tap keeps it on the ground, hold lifts it', () => {
+    const top = (press: number) => {
+      const { m, p } = setup(-10);
+      const mate = m.players[7]; mate.x = p.x + 20; mate.z = p.z;
+      let y = 0;
+      steps(m, 0.2, { mx: 1 }); steps(m, press, { mx: 1, pass: true }); steps(m, 0.8, {}, () => { y = Math.max(y, m.ball.p.y); });
+      return y;
+    };
+    expect(top(0.08)).toBeLessThan(0.5); expect(top(0.3)).toBeGreaterThan(1.5);
+  });
+  it('the dribble key tackles when defending', () => {
+    const { m } = setup(-10);
+    m.owner = TEAM + 5; const f = m.players[TEAM + 5]; f.x = -8.5; f.z = 0; m.ball.p = v3(-9, 0.13, 0);
+    steps(m, 0.03, { skill: true });
+    expect(m.players.slice(0, TEAM).some((q) => q.act.kind === 'poke')).toBe(true);
   });
 });
 

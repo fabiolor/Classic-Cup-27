@@ -1,4 +1,4 @@
-import { AIM, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, PITCH, PLAYER, TEAM } from './constants';
+import { AIM, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
 import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, solveShot, stepBall } from './ball';
 import { V3, clamp, dist, hyp, lerp, rng, segDist, smooth, turnTo, v3, wrap } from './math';
 import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind, Player, Stats, noInput } from './types';
@@ -52,6 +52,7 @@ export class Match {
   private next: { kind: PieceKind; team: 0 | 1; x: number; z: number } | null = null;
   private prev: [Input, Input] = [noInput(), noInput()];
   private hold: [number, number] = [-1, -1];
+  private passHold: [number, number] = [-1, -1];
   private buf: { kind: '' | 'shot' | 'pass' | 'lob'; t: number }[] = [{ kind: '', t: 0 }, { kind: '', t: 0 }];
   private switchCd: [number, number] = [0, 0];
 
@@ -189,7 +190,11 @@ export class Match {
     let mx = inp.mx, mz = inp.mz;
     if (m < 0.2) { m = mx = mz = 0; } else if (m > 1) { mx /= m; mz /= m; m = 1; }
 
+    if (press('pass')) this.passHold[t] = 0;
+    else if (this.passHold[t] >= 0 && inp.pass) this.passHold[t] += dt;
+
     if (this.aim) {
+      this.passHold[t] = -1;
       if (this.aim.id === p.id) this.runAim(p, inp, mx, mz, dt);
       return;
     }
@@ -204,7 +209,14 @@ export class Match {
       }
       const dx = m ? mx : Math.cos(p.facing), dz = m ? mz : Math.sin(p.facing);
       const keeper = myPiece && this.piece!.kind === 'keeper';
-      if (press('pass')) { this.startPass(p, dx, dz); return; }
+      if (this.passHold[t] >= 0) {
+        const long = this.passHold[t] >= LOB_HOLD;
+        if (long || !inp.pass) {
+          this.passHold[t] = -1;
+          if (long) this.startLob(p, dx, dz); else this.startPass(p, dx, dz);
+          return;
+        }
+      }
       if (press('lob')) { this.startLob(p, dx, dz); return; }
       if (keeper) return;
       if (press('shoot')) this.hold[t] = 0;
@@ -235,16 +247,17 @@ export class Match {
       p.wx = lerp((ix / il) * k, mx * sp, a); p.wz = lerp((iz / il) * k, mz * sp, a);
     } else { p.wx = mx * sp; p.wz = mz * sp; }
 
+    if (!inp.pass) this.passHold[t] = -1;
     if (mineComing) {
       if (press('shoot')) this.buf[t] = { kind: 'shot', t: 1 };
       if (press('pass')) this.buf[t] = { kind: 'pass', t: 0.7 };
-      if (press('lob')) this.buf[t] = { kind: 'lob', t: 0.7 };
+      if (press('lob') || (this.buf[t].kind === 'pass' && this.passHold[t] >= LOB_HOLD)) this.buf[t] = { kind: 'lob', t: 0.7 };
     } else if (!this.busy(p) && !this.piece) {
       if (press('pass')) {
         const o = this.team(t).filter((q) => !q.gk && q !== p).sort((a, b) => dist(a, this.ball.p) - dist(b, this.ball.p))[0];
         this.active[t] = o.id; this.switchCd[t] = 1.2;
       } else if (press('shoot')) this.startTackle(p, 'slide', m ? Math.atan2(mz, mx) : p.facing);
-      else if (press('lob')) this.startTackle(p, 'poke', this.bearing(p, this.ball.p));
+      else if (press('skill') || press('lob')) this.startTackle(p, 'poke', this.bearing(p, this.ball.p));
     }
   }
 
@@ -427,7 +440,8 @@ export class Match {
       else if (chip) { tx = dirOf(p.team) * (PITCH.hx + 0.6); tz = clamp(p.z * 0.3 + k.dz * 2.5, -2.6, 2.6); }
       else {
         const T = 0.7 + dist(p, mate!) * 0.045;
-        tx = mate!.x + mate!.vx * T; tz = mate!.z + mate!.vz * T;
+        const v = hyp(mate!.vx, mate!.vz) || 1, lead = Math.min(v * T, 5) / v; // he will adjust to the flight
+        tx = mate!.x + mate!.vx * lead; tz = mate!.z + mate!.vz * lead;
         this.receiver = mate!.id;
         if (Math.abs(p.z) > 12 && this.goalDist(mate!, p.team) < 16) st.crosses++;
       }
@@ -730,7 +744,7 @@ export class Match {
       const want = this.wantsFirstTime(p);
       if (want && d < 1.15 && b.p.y < 2.55) {
         const m = this.human[p.team] ? this.prev[p.team] : { mx: 0, mz: (this.rand() - 0.5) * 2 };
-        this.buf[p.team].kind = '';
+        this.buf[p.team].kind = ''; this.passHold[p.team] = -1;
         this.firstTime(p, want, m.mx, m.mz);
         return;
       }

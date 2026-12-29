@@ -118,8 +118,8 @@ function hud() {
   const mine = match.owner === act || match.receiver === act || match.piece?.team === 0 || (match.owner < 0 && match.lastTouch === 0);
   const near = act >= 0 && match.goalDist(match.players[act], 0) < AIM.range;
   const h = a ? k('WASD', 'Stick', 'mira') + k('J', 'LB', 'effetto a sinistra') + k('L', 'RB', 'effetto a destra') + k('K', 'B', 'rilascia per tirare')
-    : mine ? k('J', 'A', 'passa') + k('K', 'B', near ? 'tira, tieni per mirare' : 'tira') + k('L', 'X', near ? 'cross o pallonetto' : 'lancio') + k('Spazio', 'Y', 'dribbling')
-    : k('J', 'A', 'cambia') + k('L', 'X', 'contrasto') + k('K', 'B', 'scivolata') + k('Shift', 'RT', 'scatto');
+    : mine ? k('H', 'Y', 'dribbling') + k('J', 'A', 'passa, tieni per il cross') + k('K', 'B', near ? 'tira, tieni per mirare' : 'tira') + k('L', 'RT', 'scatto')
+    : k('H', 'Y', 'contrasto') + k('J', 'A', 'cambia') + k('K', 'B', 'scivolata') + k('L', 'RT', 'scatto');
   if (h !== shown) $('hint').innerHTML = shown = h;
 }
 
