@@ -94,6 +94,12 @@ export class Match {
   goalDist(p: { x: number; z: number }, team: 0 | 1) { return hyp(PITCH.hx * dirOf(team) - p.x, p.z); }
   busy(p: Player) { return p.act.kind !== 'none' && (LOCKED.includes(p.act.kind) || p.kick !== null || p.act.t < p.act.dur * 0.6); }
 
+  /** New characteristics, even in the middle of play: they count from the next tick. */
+  tune(sheets: [Sheet, Sheet]) {
+    this.sheets = [{ ...sheets[0] }, { ...sheets[1] }];
+    for (const p of this.players) p.attr = shape(SQUAD[p.id % TEAM], this.sheets[p.team]);
+  }
+
   /** Points above or below the average team. */
   over(p: Player, k: keyof Sheet) { return over(this.sheets[p.team], k); }
   private rides(own: Player, p: Player) { return this.rand() < rideChance(own.attr, p.attr, this.sheets[own.team].attack, this.sheets[p.team].defence); }

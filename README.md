@@ -27,6 +27,7 @@ Tutte le regole di gioco sono in `LOGICHE.md`; le istruzioni per chi lavora sul 
 | Scatto: un tocco, pochi passi in direzione bloccata; con la palla la allunga davanti a sé. Dopo uno scatto il fiato è corto: un secondo si può fare subito, ma poi il giocatore resta piegato e lento per quasi 3 secondi | L | RT |
 | Effetto durante la mira | J e L | LB e RB |
 | Pausa / audio | Esc / M | Start / - |
+| Cambiare le caratteristiche delle squadre durante la partita | O | Select |
 
 Il dribbling dipende dalla direzione rispetto alla corsa: avanti = colpo di tacco sopra la testa,
 di lato = sterzata, indietro = suola, nessuna = doppio passo. L'anello tratteggiato indica il compagno a cui andrà il passaggio (arancione: rischio di intercetto)

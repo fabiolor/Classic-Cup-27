@@ -21,6 +21,14 @@ describe('drawing the teams', () => {
   it('makes a real tackle pay more than standing in the way', () => {
     for (const a of SQUAD) for (const b of SQUAD) expect(rideChance(a, b)).toBeLessThanOrEqual(burstChance(a, b));
   });
+  it('can change in the middle of a match', () => {
+    const m = new Match({ human: [false, false] }); for (let i = 0; i < 600; i++) m.step();
+    const before = m.players.map((p) => p.attr.speed), fast = { ...even(), pace: 5 };
+    m.tune([fast, even()]); fast.pace = 0; // the match keeps its own copy
+    expect(m.players[9].attr.speed).toBeGreaterThan(before[9]); expect(m.players[20].attr.speed).toBe(before[20]);
+    expect(m.sheets[0].pace).toBe(5);
+    m.tune([even(), even()]); expect(m.players.map((p) => p.attr.speed)).toEqual(before);
+  });
   it('leaves an average team exactly as its squad', () => {
     const m = new Match(); expect(m.players.map((p) => p.attr.shot)).toEqual([...SQUAD, ...SQUAD].map((a) => a.shot));
     const f = new Match({ sheets: [{ ...even(), pace: 5, attack: 5 }, { ...even(), pace: 0, attack: 0 }] });

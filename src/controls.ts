@@ -62,6 +62,7 @@ export class Controls {
       const was = this.padWas; this.padWas = now;
       if (now[9] && !was[9]) this.onKey('Escape');
       if (now[0] && !was[0]) this.onKey('PadA');
+      if (now[8] && !was[8]) this.onKey('KeyO');
       if (now[3] && !was[3]) this.onKey('PadY');
     }
     return i;
