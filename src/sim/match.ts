@@ -546,6 +546,7 @@ export class Match {
   startTackle(p: Player, kind: 'slide' | 'poke', ang: number) {
     p.facing = ang;
     this.setAct(p, kind, kind === 'slide' ? SLIDE.time : 0.42, 0, Math.cos(ang), 0, Math.sin(ang));
+    if (kind === 'slide') this.emit('slide', { id: p.id, text: this.weather.surface(p.x, p.z).kind });
   }
 
   /** Dribbling moves. The stick is read relative to the run, not to the screen. */

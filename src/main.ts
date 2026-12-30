@@ -9,11 +9,12 @@ import * as log from './log';
 import { View, KITS } from './render/view';
 import { Controls } from './controls';
 import { Sound } from './audio';
+import type { Mood } from './commentary';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = new View($<HTMLCanvasElement>('c'));
 const controls = new Controls(), sound = new Sound();
-let level = 1, state: 'menu' | 'draw' | 'log' | 'play' | 'pause' | 'tune' = 'menu', acc = 0, last = performance.now();
+let level = 1, state: 'menu' | 'draw' | 'log' | 'board' | 'play' | 'pause' | 'tune' = 'menu', acc = 0, last = performance.now();
 let match = demo();
 
 function demo() {
@@ -132,7 +133,7 @@ $('kick').onclick = () => { if (state === 'tune') tuning(); else if (state === '
 function start(human: boolean) {
   sound.start(); controls.swallow(); $('draw').hidden = true;
   match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff, sheets, ...(trial ? choice : {}) });
-  view.setMatch(match);
+  view.setMatch(match); sound.begin();
   state = 'play'; acc = 0; changed = false;
   $('menu').hidden = true; $('score').hidden = $('radar').hidden = false; $('hint').hidden = !human;
   ($('go') as HTMLButtonElement).blur(); intro();
@@ -166,6 +167,38 @@ function book() {
     <div class="wide"><table><tr><th>Quando</th><th>Risultato</th><th>Tu</th><th>Avversario</th><th>Tiri</th><th>Possesso</th><th>Livello</th><th>Meteo</th></tr>${v.slice(-30).reverse().map((e) => `<tr><td>${esc(e.at)}</td><td>${esc(e.score.join(' - '))}</td><td>${esc(e.mine.join(' '))}</td><td>${esc(e.theirs.join(' '))}</td><td>${esc(e.shots.join(' a '))}</td><td>${esc(e.possession)}%</td><td>${esc(e.level)}${e.trial ? ', prova' : ''}${e.changed ? ', cambiate in corsa' : ''}</td><td>${esc(SKY[(e.weather ?? 'sun') as Plan] ?? '')}</td></tr>`).join('')}</table></div>` : '';
   $('lback').focus();
 }
+// ---------------------------------------------------------------- the sound board
+
+const VOICES: [string, Mood, number][] = [['Giro palla', 'chat', 0], ['Si avvicina', 'rise', 0.35], ['In area', 'rise', 1], ['Tiro', 'shot', 1], ['Gol', 'goal', 1], ['Palo, parata, fuori', 'ooh', 1], ['Fallo', 'angry', 1], ['Arbitro KO, uccellino', 'laugh', 1], ['Sorpresa', 'gasp', 1], ['Inizio partita', 'hello', 1], ['Fine partita', 'end', 1]];
+const NOISES: [string, [string, string][]][] = [
+  ['Pubblico', [['Brusio', 'calm'], ['Azione pericolosa', 'hot'], ['Coro', 'chant-1'], ['Coro con mani', 'chant-2'], ['Boato del gol', 'roar'], ['Delusione', 'ooh'], ['Fischi', 'boo'], ['Risate', 'laugh'], ['Sussulto', 'gasp'], ['Applausi', 'clap']]],
+  ['Campo', [['Tocco', 'touch'], ['Passaggio', 'kick'], ['Tiro forte', 'boot'], ['Rimbalzo', 'bounce'], ['Palo', 'post'], ['Rete', 'net'], ['Parata', 'glove'], ['Contrasto', 'tackle'], ['Scivolata', 'slide'], ['Scatto', 'run'], ['Fiatone', 'pant'], ['Fischio', 'whistle'], ['Fischio lungo', 'longwhistle']]],
+  ['Meteo e imprevisti', [['Pioggia', 'rain'], ['Tuono', 'thunder'], ['Pozza', 'splash'], ['Fango', 'squish'], ['Ghiaccio', 'ice'], ['Stormo', 'flock'], ['Uccellino colpito', 'squawk'], ['Arbitro a terra', 'fall'], ['Pancia dell\'arbitro', 'boing'], ['Cuore durante la mira', 'heart']]],
+];
+function board() {
+  sound.start(); state = 'board'; $('menu').hidden = true; $('board').hidden = false;
+  const row = (t: string, b: string) => `<h2>${t}</h2><div class="row">${b}</div>`;
+  $('bbody').innerHTML = row('Telecronaca', VOICES.map(([t], i) => `<button class="lv" data-v="${i}">${t}</button>`).join('')) + NOISES.map(([t, l]) => row(t, l.map(([n, k]) => `<button class="lv" data-s="${k}">${n}</button>`).join(''))).join('');
+  $('bback').focus();
+}
+$('sounds').onclick = board;
+$('bbody').onclick = (e) => {
+  const d = (e.target as HTMLElement).dataset;
+  if (d.s) sound.try(d.s);
+  if (d.v) { const [, mood, heat] = VOICES[+d.v]; sound.say(sound.commentary.line(mood, heat)); }
+};
+$('bback').onclick = () => { sound.stopSample(); state = 'menu'; $('board').hidden = true; menu(...HOME); };
+/** Sound and commentary, on or off, remembered. */
+const EARS = 'coppa-del-caso-audio';
+function switches() {
+  for (const [id, t, off] of [['all', 'Audio', sound.muted], ['talk', 'Telecronaca', sound.mute]] as [string, string, boolean][]) { $(id).textContent = `${t}: ${off ? 'no' : 'sì'}`; $(id).setAttribute('aria-pressed', String(!off)); }
+  try { localStorage.setItem(EARS, JSON.stringify([sound.muted, sound.mute])); } catch { /* not remembered */ }
+}
+try { const v = JSON.parse(localStorage.getItem(EARS) ?? '[]'); sound.muted = v[0] === true; sound.mute = v[1] === true; } catch { /* both on */ }
+$('all').onclick = () => { sound.toggle(); switches(); };
+$('talk').onclick = () => { sound.hush(); switches(); };
+switches();
+
 $('book').onclick = book;
 $('trial').onclick = tryOut;
 $('lback').onclick = () => { state = 'menu'; $('log').hidden = true; menu(...HOME); };
@@ -184,7 +217,7 @@ function toggle() {
 $('go').onclick = () => (state === 'pause' ? toggle() : table(true));
 $('watch').onclick = () => {
   if (state !== 'pause') return table(false);
-  state = 'menu'; match = demo(); $('score').hidden = $('radar').hidden = true; menu(...HOME);
+  sound.shut(); state = 'menu'; match = demo(); $('score').hidden = $('radar').hidden = true; menu(...HOME);
 };
 controls.onKey = (k) => {
   if (k === 'KeyO') { tuning(); return; }
@@ -199,9 +232,11 @@ controls.onKey = (k) => {
     if (k === 'Escape') { state = 'menu'; rolling = null; $('draw').hidden = true; menu(...HOME); }
     return;
   }
+  if (state === 'board') { if (k === 'Escape') $('bback').click(); return; }
   if (state === 'log') { if (k === 'Escape' || k === 'PadA') $('lback').click(); return; }
   if (k === 'Escape' || k === 'KeyP') toggle();
-  if (k === 'KeyM') sound.toggle();
+  if (k === 'KeyM') { sound.toggle(); switches(); }
+  if (k === 'KeyN') { sound.hush(); switches(); }
   if (k === 'PadA' && state !== 'play') $('go').click();
 };
 LEVELS.forEach((l, i) => {
@@ -226,7 +261,7 @@ let freeze = 0; // impact frame: the picture stands still for a blink when a big
 const PIECES: Record<string, string> = { corner: 'Corner!', freekick: 'Punizione', penalty: 'Rigore!', goalkick: '', kickin: '', kickoff: '' };
 function events() {
   for (const e of match.events) {
-    if (state === 'play') sound.play(e);
+    if (state === 'play') sound.play(e, match);
     if (e.kind === 'placed') view.cut();
     if (e.kind === 'shot') view.struck(e.power === 1);
     if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); freeze = 0.07; }
@@ -330,12 +365,12 @@ function advance(dt: number, draw = true) {
       }
     }
   }
-  sound.mood(state === 'play' ? Math.max(0, Math.abs(match.ball.p.x) / PITCH.hx - 0.35) * 1.4 : 0);
+  sound.update(state === 'play' || halted ? match : null, dt, halted);
   view.render(halted ? 1 : acc / DT, halted ? 0 : dt, draw);
   if (state === 'play') hud();
 }
 
 declare global { interface Window { game: unknown } }
 /** Console and test hook. */
-window.game = { get match() { return match; }, view, start, table, get state() { return state; }, get sheets() { return sheets; }, force(c: typeof choice) { trial = true; choice = c; }, advance, freeze: () => { frozen = true; } };
+window.game = { sound, get match() { return match; }, view, start, table, get state() { return state; }, get sheets() { return sheets; }, force(c: typeof choice) { trial = true; choice = c; }, advance, freeze: () => { frozen = true; } };
 requestAnimationFrame((n) => { last = n; frame(n); });

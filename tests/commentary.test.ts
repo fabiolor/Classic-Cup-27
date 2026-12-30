@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { Commentary, Line, Mood, split } from '../src/commentary';
+import { DT } from '../src/sim/constants';
+import { rng } from '../src/sim/math';
+import { Match } from '../src/sim/match';
+import { CONSONANTS, RATE, seconds, speak } from '../src/voice';
+
+const pitch = (l: Line) => l.say.reduce((a, s) => a + (s.from + s.to) / 2, 0) / l.say.length;
+const mean = (mood: Mood, heat: number, f: (l: Line) => number) => { const c = new Commentary(1); let s = 0; for (let i = 0; i < 60; i++) s += f(c.line(mood, heat)); return s / 60; };
+
+describe('voice', () => {
+  it('speaks every sound without breaking up', () => {
+    const r = rng(1);
+    for (const c of CONSONANTS) for (const v of 'aeiou') {
+      const x = speak([{ c, v: v as 'a', d: 0.12, from: 180, to: 210, loud: 1, push: 0.6 }], r); let top = 0; for (const y of x) { expect(Number.isFinite(y)).toBe(true); top = Math.max(top, Math.abs(y)); }
+      expect(top, c + v).toBeGreaterThan(0.2); expect(top).toBeLessThanOrEqual(1);
+    }
+  });
+  it('is quick enough to be made while playing', () => {
+    const c = new Commentary(1), r = rng(1), l = c.line('chat').say; speak(l, r);
+    const t = performance.now(); for (let i = 0; i < 20; i++) speak(l, r);
+    expect((performance.now() - t) / 20 / 1000).toBeLessThan(seconds(l) * 0.25);
+    expect(speak(l, r).length / RATE).toBeCloseTo(seconds(l), 1);
+  });
+});
+
+describe('commentary', () => {
+  it('splits invented words into syllables', () => {
+    expect(split('kasto').map((s) => s[0] + s[1])).toEqual(['ka', 'to']); expect(split('kiribì').map((s) => s[2])).toEqual([false, false, true]);
+  });
+  it('gives every player a name of his own, always the same', () => {
+    const a = new Commentary(1), b = new Commentary(2), n = Array.from({ length: 22 }, (_, i) => a.name(i));
+    expect(new Set(n).size).toBe(22); expect(n).toEqual(Array.from({ length: 22 }, (_, i) => b.name(i)));
+  });
+  it('gets higher, faster and louder as the goal gets nearer', () => {
+    const pace = (l: Line) => l.say.reduce((a, s) => a + s.d, 0) / l.say.length, loud = (l: Line) => Math.max(...l.say.map((s) => s.loud));
+    expect(mean('rise', 0.9, pitch)).toBeGreaterThan(mean('rise', 0.2, pitch) * 1.3); expect(mean('rise', 0.2, pitch)).toBeGreaterThan(mean('chat', 0, pitch));
+    expect(mean('rise', 0.9, pace)).toBeLessThan(mean('rise', 0.2, pace)); expect(mean('rise', 0.9, loud)).toBeGreaterThan(mean('chat', 0, loud));
+  });
+  it('holds a goal for seconds, and lets nothing interrupt it', () => {
+    const c = new Commentary(1), m = new Match({ human: [false, false], seed: 1 });
+    const g = c.hear({ kind: 'goal', team: 0, id: 9 }, m)!; expect(g.mood).toBe('goal'); expect(Math.max(...g.say.map((s) => s.d))).toBeGreaterThan(2.5);
+    expect(c.hear({ kind: 'foul', id: 3 }, m)).toBeNull(); expect(c.hear({ kind: 'bird' }, m)).toBeNull();
+  });
+  it('talks during a match but keeps quiet a good part of it', () => {
+    let speech = 0, time = 0; const moods = new Set<string>();
+    for (let seed = 1; seed <= 3; seed++) {
+      const m = new Match({ human: [false, false], seed }), c = new Commentary(seed);
+      while (m.phase !== 'end') {
+        m.step(); let l: Line | null = null;
+        for (const e of m.events) l = c.hear(e, m) ?? l; m.events.length = 0; l = c.tick(m, DT) ?? l; time += DT;
+        if (l) { speech += seconds(l.say); moods.add(l.mood); }
+      }
+    }
+    expect(speech / time).toBeGreaterThan(0.12); expect(speech / time).toBeLessThan(0.5);
+    for (const k of ['chat', 'rise', 'shot', 'ooh', 'hello', 'end']) expect(moods.has(k), k).toBe(true);
+  }, 40000); // three whole matches
+});

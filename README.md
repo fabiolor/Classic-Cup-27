@@ -26,7 +26,7 @@ Tutte le regole di gioco sono in `LOGICHE.md`; le istruzioni per chi lavora sul 
 | Tiro; tenuto premuto entro 25 m: mira. In difesa scivolata | K | B |
 | Scatto: un tocco, pochi passi in direzione bloccata; con la palla la allunga davanti a sé. Dopo uno scatto il fiato è corto: un secondo si può fare subito, ma poi il giocatore resta piegato e lento per quasi 3 secondi | L | RT |
 | Effetto durante la mira | J e L | LB e RB |
-| Pausa / audio | Esc / M | Start / - |
+| Pausa / audio / sola telecronaca | Esc / M / N | Start / - / - |
 | Cambiare le caratteristiche delle squadre durante la partita | O | Select |
 
 Il dribbling dipende dalla direzione rispetto alla corsa: avanti = colpo di tacco sopra la testa,
@@ -39,7 +39,8 @@ palla è in arrivo diventano colpo al volo o di testa.
 - `src/sim`: simulazione a passo fisso (120 Hz), riproducibile dal seme, senza DOM né Three.js.
   `ball.ts` fisica della palla, `match.ts` regole e azioni, `ai.ts` IA, `constants.ts` valori da tarare.
 - `src/render`: `view.ts` scena e camere, `figure.ts` giocatori procedurali con IK, `stadium.ts` stadio, `ground.ts` campo e meteo.
-- `src/controls.ts`, `src/audio.ts`, `src/main.ts`: input, suoni sintetizzati, ciclo di gioco e HUD.
+- `src/controls.ts`, `src/main.ts`: input, ciclo di gioco e HUD.
+- `src/audio.ts`, `src/commentary.ts`, `src/voice.ts`, `src/sounds`: suoni, telecronaca e voce. Vedi `SUONI.md`.
 
 ## Parametri dei giocatori
 

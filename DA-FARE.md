@@ -11,43 +11,15 @@ Realizzati: vedi `LOGICHE.md`, punti 8 e 9. Da giudicare giocando: frequenza di 
 
 Realizzata: vedi il `README.md`. Resta da controllare che il nome sia libero prima di pubblicare il gioco.
 
-## 3. Audio da rifare
+## 3. Audio
 
-Giudizio di chi gioca: oggi è terribile. Tutti i suoni sono sintetizzati al volo da `src/audio.ts` con toni e fruscii.
+Rifatto: vedi `SUONI.md`. Da giudicare a orecchio con "Prova suoni" nel menu, un pulsante per suono:
 
-### Effetti
-
-- Sostituire i suoni sintetici con registrazioni vere: calcio al pallone (piano, forte, al volo), palo, rete, rimbalzo,
-  fischietto, scivolata, parata, uccelli, arbitro che cade.
-- Il pubblico è quello che pesa di più: un fondo continuo, più boati, delusione, fischi e cori che seguono l'azione.
-- Più varianti per ogni suono, scelte a caso e con altezza leggermente diversa, altrimenti si sente la ripetizione.
-- Si possono cercare in rete. Solo licenze che permettono l'uso commerciale senza obblighi (CC0 o simili), con fonte e
-  licenza di ogni file annotate nel repo.
-- Il gioco è un file unico: i suoni vanno compressi e incorporati. Obiettivo: meno di 2 MB in tutto.
-
-### Telecronaca in lingua inventata
-
-Riferimento: il parlato di Animal Crossing, una lingua strana fatta di suoni brevissimi, ma con l'**intonazione giusta
-per quello che succede in campo**. La voce deve essere nostra: niente campioni presi da quel gioco.
-
-- Una sillaba corta dopo l'altra, sintetizzata nel browser: poche vocali e qualche consonante, senza parole vere.
-- La frase nasce dall'azione. Ogni evento decide quattro cose: altezza, velocità, volume e curva dell'intonazione.
-
-| Momento | Voce |
-| --- | --- |
-| Giro palla a centrocampo | bassa, lenta, discorsiva |
-| Azione che si avvicina all'area | sale e accelera sempre di più |
-| Tiro | uno scatto acuto, poi sospesa |
-| Gol | una vocale lunghissima, urlata |
-| Palo, parata, tiro fuori | sale e ricade delusa |
-| Fallo | indignata |
-| Arbitro KO, uccellino colpito | ride |
-
-- I nomi delle squadre o dei giocatori possono avere un suono fisso, così col tempo si riconoscono.
-- Deve tacere spesso, e si deve poter spegnere da sola senza togliere gli altri suoni.
-
-Primo passo: una pagina di prova con un pulsante per ogni momento della tabella, da giudicare a orecchio prima di
-metterla nel gioco.
+- **Pubblico:** è costruito con voci sintetiche, perché non si sono trovate registrazioni di stadio con licenza libera (CC0)
+  tra le fonti raggiungibili. Se non convince, basta scaricarne una da freesound.org con filtro "Creative Commons 0" e
+  sostituire il file.
+- **Telecronaca:** quanto parla (`TALK.gap`), quanto è acuta, se i nomi si riconoscono.
+- **Volumi:** tutti in `MIX`, in `src/audio.ts`.
 
 ## 4. Logo e font
 
@@ -60,4 +32,4 @@ metterla nel gioco.
 
 ## Ordine
 
-Restano l'audio e, indipendenti tra loro, font e logo. Servirà anche il rumore della pioggia, oggi assente.
+Restano, indipendenti tra loro, font e logo.

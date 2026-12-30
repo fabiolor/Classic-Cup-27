@@ -7,6 +7,7 @@ TypeScript, Three.js, Vite. Nessun server: `npm run build` produce un solo file,
 
 - `README.md`: comandi, struttura, stile grafico.
 - `LOGICHE.md`: tutte le regole di gioco e i pesi del bilanciamento. **Va aggiornato insieme al codice.**
+- `SUONI.md`: suoni, telecronaca, provenienza e licenze. Ogni file nuovo va annotato lì; solo CC0 o fatto da noi.
 - `DA-FARE.md`: idee decise e non ancora realizzate, con l'ordine.
 
 ## Comandi
