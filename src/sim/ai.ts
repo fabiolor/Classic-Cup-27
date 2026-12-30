@@ -102,7 +102,7 @@ export function runAI(m: Match, dt: number) {
 function carrier(m: Match, p: Player) {
   const d = dirOf(p.team), L = m.level;
   const gx = d * PITCH.hx, D = m.goalDist(p, p.team);
-  if (p.kick || m.busy(p)) return;
+  if (p.kick || m.busy(p) || m.aim) return;
   if (p.think <= 0) {
     p.think = L.think * (0.7 + m.rand() * 0.6);
     const near = nearestFoe(m, p, p.team);
@@ -113,6 +113,7 @@ function carrier(m: Match, p: Player) {
     const blockers = m.foes(p).filter((q) => !q.gk && segDist(q, p, { x: gx, z: 0 }).d < 0.8).length;
     const shoot = (D < 12 ? 0.95 : D < 17 ? 0.6 : D < 24 ? 0.16 : 0) * (ang > 1.8 ? 0.15 : 1) * (blockers ? 0.4 : 1);
     if (m.rand() < shoot) {
+      if (m.takeAim(p)) return;
       const gk = m.players[(1 - p.team) * TEAM];
       const side = m.rand() < 0.6 + 0.2 * p.attr.shot ? -Math.sign(gk.z || m.rand() - 0.5) : Math.sign(m.rand() - 0.5);
       const curl = m.rand() < 0.35 ? (m.rand() - 0.5) * 2 : 0;
@@ -121,7 +122,7 @@ function carrier(m: Match, p: Player) {
     }
 
     // Pass, cross or switch of play
-    let best: Player | null = null, bs = (D < 34 ? 0.8 : 1) - press * 0.5, lob = false;
+    let best: Player | null = null, bs = p.gk ? -9 : (D < 34 ? 0.8 : 1) - press * 0.5, lob = false; // a keeper always gets rid of it
     for (const q of m.mates(p)) {
       const len = dist(p, q);
       if (len < 4.5) continue;
@@ -252,7 +253,7 @@ function defend(m: Match, t: 0 | 1, ps: Player[], own: Player | null, canTackle:
   };
   const reach = (q: Player) => dist(q, b) + ((q.x - b.x) * d > 0 ? 4 : 0) + (q.act.kind === 'stumble' ? 20 : 0);
   // The human presses with the active player; a team-mate steps in only when he is out of it.
-  const active = m.human[t] ? m.players[m.active[t]] : null;
+  const active = m.human[t] && !m.guard ? m.players[m.active[t]] : null;
   if (own && canTackle && !(active && reach(active) < Math.min(m.level.help, L < 18 ? 3 : 7))) {
     const p = pull(reach);
     if (p) press(m, p, own, g);
@@ -323,12 +324,17 @@ function press(m: Match, p: Player, own: Player, g: { x: number; z: number }) {
 
 function keeperAI(m: Match, p: Player) {
   const d = dirOf(p.team), gx = -d * PITCH.hx, b = m.ball;
-  if (p.act.kind !== 'none' || m.piece?.taker === p.id) return;
+  if (p.act.kind !== 'none' || m.piece?.taker === p.id || m.guard?.id === p.id) return;
   if (m.piece?.kind === 'penalty') { p.tx = 0; return; }
   const toward = b.v.x * -d;
+  if (m.owner === p.id) return; // with the ball at his feet he is an outfield player: see carrier
   const own = m.owner >= 0 ? m.players[m.owner] : null;
 
-  if (!own && toward > 8 && Math.sign(b.p.x - p.x) === d) {
+  if (!own && m.feetOnly(p)) {
+    // A back pass: he comes to meet it and plays it with his feet.
+    const i = m.intercept(p);
+    if (m.receiver === p.id || (Math.abs(i.x - gx) < AREA.depth && Math.abs(i.z) < AREA.hz)) { goTo(p, i.x, i.z, 7, 0.3); return; }
+  } else if (!own && toward > 8 && Math.sign(b.p.x - p.x) === d) {
     // p.tx is the reaction clock while a shot is in flight.
     p.tx = p.tx > 0 && p.tx < 5 ? p.tx + DT : DT;
     const weak = m.human[p.team] ? 1 : m.level.keeper;

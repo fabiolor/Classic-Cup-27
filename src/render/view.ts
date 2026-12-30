@@ -26,6 +26,18 @@ const BALL_SIZE = 1.18; // drawn a little larger than it plays
 interface Snap { p: number[][]; b: number[]; }
 const shoot = (m: Match): Snap => ({ p: m.players.map((p) => [p.x, p.y, p.z, p.facing]), b: [m.ball.p.x, m.ball.p.y, m.ball.p.z] });
 
+
+/** Words over somebody's head. */
+function cue(text: string, color: string) {
+  const c = document.createElement('canvas'), x = c.getContext('2d')!, font = 'italic 900 84px "Arial Black", Arial, sans-serif';
+  x.font = font; c.width = Math.ceil(x.measureText(text).width) + 48; c.height = 120;
+  x.font = font; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 22; x.strokeStyle = '#10142e'; x.fillStyle = color;
+  x.strokeText(text, 22, 62); x.fillText(text, 22, 62);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+  s.renderOrder = 11; s.visible = false; s.userData.wide = c.width / c.height;
+  return s;
+}
 export class View {
   renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -39,6 +51,7 @@ export class View {
   private sun: THREE.DirectionalLight;
   private marker: THREE.Mesh;
   private ring: THREE.Mesh;
+  private cues = { aim: cue('PRENDI LA MIRA', '#ffe14a'), save: cue('PARA!', '#ffffff') };
   private reticle = new THREE.Group();
   private blurRing: THREE.Mesh;
   private dots: THREE.InstancedMesh;
@@ -91,7 +104,7 @@ export class View {
     this.reticle.renderOrder = 10; this.reticle.rotation.y = Math.PI / 2;
     this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }), 24);
     this.dots.frustumCulled = false;
-    this.scene.add(this.marker, this.ring, this.target, this.reticle, this.dots);
+    this.scene.add(this.marker, this.ring, this.target, this.reticle, this.dots, this.cues.aim, this.cues.save);
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -181,6 +194,12 @@ export class View {
       this.target.position.set(r.x, 0.035, r.z); this.target.rotation.z = this.time * 1.5;
     }
     this.drawAim(m, m.aim);
+    const guard = m.guard && m.human[m.players[m.guard.id].team] ? m.guard : null, ready = !!act && !m.aim && !guard && m.phase === 'play' && !act.kick && (m.owner === act.id || (m.piece?.taker === act.id && m.piece.kind !== 'keeper')) && m.canAim(act);
+    for (const [c, on, id] of [[this.cues.aim, ready, act?.id ?? 0], [this.cues.save, !!guard, guard?.id ?? 0]] as [THREE.Sprite, boolean, number][]) {
+      c.visible = on; if (!on) continue;
+      const r = this.figs[id].root.position, s = (c === this.cues.aim ? 0.62 : 0.5) * (1 + 0.07 * Math.sin(this.time * 9));
+      c.position.set(r.x, r.y + (c === this.cues.aim ? 3 : 2.75), r.z); c.scale.set(s * c.userData.wide, s, 1);
+    }
     this.climate(m, sdt);
     this.camera(m, bx, bz, dt);
     this.sun.target.position.set(this.focus.x, 0, this.focus.z * 0.5);
@@ -191,7 +210,7 @@ export class View {
     this.fall.update(this.look);
     this.tracks.flush(this.renderer, sdt);
     if (!draw) return;
-    if (wet.uWet.value + wet.uIce.value + wet.uMud.value > 0) this.mirror.render(this.renderer, this.scene, this.cam, this.look, [this.stadium.floor, this.fall.group, this.marker, this.ring, this.target, this.reticle, this.dots]);
+    if (wet.uWet.value + wet.uIce.value + wet.uMud.value > 0) this.mirror.render(this.renderer, this.scene, this.cam, this.look, [this.stadium.floor, this.fall.group, this.marker, this.ring, this.target, this.reticle, this.dots, this.cues.aim, this.cues.save]);
     this.renderer.render(this.scene, this.cam);
   }
 
@@ -260,7 +279,7 @@ export class View {
   }
 
   private drawAim(m: Match, aim: Aim | null) {
-    this.reticle.visible = this.dots.visible = !!aim;
+    this.reticle.visible = !!aim; this.dots.visible = !!aim && !aim.plot; // what the computer is about to do with the curl stays its own business
     if (!aim) return;
     const p = m.players[aim.id], d = dirOf(p.team);
     this.reticle.position.set(d * PITCH.hx, aim.y, aim.z);
@@ -304,7 +323,7 @@ export class View {
       this.anchor = { x: p.x, z: p.z, d: dirOf(p.team) };
       this.linger = Math.max(this.linger, 0.01);
     } else this.linger -= dt;
-    const on = !!m.aim || this.linger > 0;
+    const on = !!m.aim || !!m.guard || this.linger > 0;
     this.swing = clamp(this.swing + (on ? dt / 0.3 : -dt / 0.42), 0, 1);
     const k = smooth(this.swing);
 

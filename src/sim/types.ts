@@ -38,7 +38,8 @@ export interface Player {
   wx: number; wz: number; // desired velocity for this tick
 }
 
-export interface Aim { id: number; t: number; y: number; z: number; blur: number; curl: number }
+/** `plot` is what the computer has in mind; a person has none. */
+export interface Aim { id: number; t: number; y: number; z: number; blur: number; curl: number; plot?: { z: number; y: number; curl: number; at: number; bluff: number } }
 
 export type Phase = 'play' | 'dead' | 'goal' | 'half' | 'end';
 export type PieceKind = 'kickoff' | 'kickin' | 'corner' | 'goalkick' | 'freekick' | 'penalty' | 'keeper';
@@ -59,13 +60,14 @@ export interface Level {
   grace: number; // seconds the human gets on the ball before being tackled
   stray: number; // radians of error in CPU passes
   keeper: number; // CPU goalkeeper's reaction and handling error
+  flight: number; // slow motion while its aimed shot is in the air: the lower, the longer the person has to dive
   rob: number; // chance, at each decision, of going for the ball when the carrier dawdles
   help: number; // metres within which the human's own defenders leave the ball to him
 }
 export const LEVELS: Level[] = [
-  { name: 'Facile', think: 0.6, speed: 0.8, blur: 3.4, tackle: 0.22, press: 0.35, bite: 0.95, grace: 1.5, stray: 0.18, keeper: 1.6, rob: 0.3, help: 0 },
-  { name: 'Normale', think: 0.48, speed: 0.85, blur: 2.8, tackle: 0.33, press: 0.5, bite: 0.85, grace: 1, stray: 0.12, keeper: 1.05, rob: 0.5, help: 0 },
-  { name: 'Difficile', think: 0.12, speed: 1.02, blur: 0.8, tackle: 1.1, press: 1.4, bite: 0.5, grace: 0.15, stray: 0, keeper: 0.65, rob: 0.7, help: 7 },
+  { name: 'Facile', think: 0.6, speed: 0.8, blur: 3.4, tackle: 0.22, press: 0.35, bite: 0.95, grace: 1.5, stray: 0.18, keeper: 1.6, flight: 0.45, rob: 0.3, help: 0 },
+  { name: 'Normale', think: 0.48, speed: 0.85, blur: 2.8, tackle: 0.33, press: 0.5, bite: 0.85, grace: 1, stray: 0.12, keeper: 1.05, flight: 0.55, rob: 0.5, help: 0 },
+  { name: 'Difficile', think: 0.12, speed: 1.02, blur: 0.8, tackle: 1.1, press: 1.4, bite: 0.5, grace: 0.15, stray: 0, keeper: 0.65, flight: 0.75, rob: 0.7, help: 7 },
 ];
 
 export type { Ball };

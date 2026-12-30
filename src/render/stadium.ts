@@ -30,7 +30,7 @@ const markings = () => canvasTex(mx * 2 * FINE, mz * 2 * FINE, (c) => {
   for (const x of [0, hx - AREA.spot, AREA.spot - hx]) { c.beginPath(); c.arc(x, 0, 0.15, 0, 7); c.fill(); }
   for (const s of [-1, 1]) {
     c.strokeRect(s > 0 ? hx - AREA.depth : -hx, -AREA.hz, AREA.depth, AREA.hz * 2);
-    c.strokeRect(s > 0 ? hx - 5 : -hx, -8.5, 5, 17);
+    c.strokeRect(s > 0 ? hx - AREA.small : -hx, -8.5, AREA.small, 17);
     const a = Math.acos((AREA.depth - AREA.spot) / 5);
     c.beginPath(); c.arc(s * (hx - AREA.spot), 0, 5, s > 0 ? Math.PI - a : -a, s > 0 ? Math.PI + a : a); c.stroke();
     for (const z of [-1, 1]) { c.beginPath(); c.arc(s * hx, z * hz, 0.8, 0, 7); c.save(); c.clip(); c.strokeRect(-hx, -hz, hx * 2, hz * 2); c.restore(); }

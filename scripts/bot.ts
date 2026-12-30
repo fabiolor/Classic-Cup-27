@@ -1,5 +1,5 @@
-import type { Match } from '../src/sim/match';
-import { rng } from '../src/sim/math';
+import { Match, dirOf } from '../src/sim/match';
+import { clamp, rng } from '../src/sim/math';
 import { Input, noInput } from '../src/sim/types';
 
 /**
@@ -12,6 +12,14 @@ export function novice(seed: number) {
   let held = 0, inp = noInput();
   return (m: Match): Input => {
     const id = m.active[0], p = m.players[id];
+    if (m.guard) {
+      // In goal: shuffles towards where the shot seems to go, and dives a quarter of a second after it is off.
+      inp = noInput(); queue.length = 0; held = 0;
+      const g = m.players[m.guard.id], b = m.ball, T = (g.x - b.p.x) / (b.v.x || 1), z = m.aim ? m.aim.z : b.p.z + b.v.z * clamp(T, 0, 1.5);
+      if (Math.abs(z - g.z) > 0.3) inp.mx = Math.sign(z - g.z) * -dirOf(g.team);
+      inp.shoot = !m.aim && m.guard.free > 0.25 + 0.1;
+      return inp;
+    }
     if (m.tick % 6 === 0) {
       inp = noInput();
       const point = (a: number) => { const o = Math.round(a / OCT) * OCT; inp.mx = Math.cos(o); inp.mz = Math.sin(o); };

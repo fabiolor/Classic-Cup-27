@@ -279,7 +279,7 @@ function hud() {
   $('sc').textContent = `${match.score[0]} - ${match.score[1]}`;
   $('ck').textContent = `${match.half}T ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const a = match.aim;
-  $('timer').hidden = !a;
+  $('timer').hidden = !a || !!a.plot;
   radar();
   if (a) ($('timer').firstElementChild as HTMLElement).style.width = `${(1 - a.t / AIM.max) * 100}%`;
   if (!match.human[0]) return;
@@ -287,8 +287,9 @@ function hud() {
   const k = (key: string, b: string, t: string) => `<span><kbd>${pad ? b : key}</kbd>${t}</span>`;
   const mine = match.owner === act || match.receiver === act || match.piece?.team === 0 || (match.owner < 0 && match.lastTouch === 0);
   const me = match.players[act], breath = me && me.spent > 0 ? 'senza fiato' : me && me.tired > 0 ? 'scatto (ultimo)' : 'scatto';
-  const near = act >= 0 && match.goalDist(match.players[act], 0) < AIM.range;
-  const h = a ? k('WASD', 'Stick', 'mira') + k('J', 'LB', 'effetto a sinistra') + k('L', 'RB', 'effetto a destra') + k('K', 'B', 'rilascia per tirare')
+  const near = act >= 0 && match.canAim(match.players[act]);
+  const h = match.guard ? k('A D', 'Stick', 'sposta il portiere') + k('K', 'B', 'tuffati verso la direzione che tieni')
+    : a ? k('WASD', 'Stick', 'mira') + k('J', 'LB', 'effetto a sinistra') + k('L', 'RB', 'effetto a destra') + k('K', 'B', 'rilascia per tirare')
     : mine ? k('H', 'Y', 'dribbling') + k('J', 'A', 'passa, tieni per il cross') + k('K', 'B', near ? 'tira, tieni per mirare' : 'tira') + k('L', 'RT', breath)
     : k('H', 'Y', 'cambia') + k('J', 'A', 'contrasto') + k('K', 'B', 'scivolata') + k('L', 'RT', breath);
   if (h !== shown) $('hint').innerHTML = shown = h;

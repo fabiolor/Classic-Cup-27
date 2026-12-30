@@ -3,7 +3,7 @@ export const DT = 1 / 120;
 export const TEAM = 11; // players per side, goalkeeper included (index 0 of each side)
 // Slightly compact for eleven a side: the ball is never far from a goal in a short match.
 export const PITCH = { hx: 41, hz: 27 };
-export const AREA = { depth: 14, hz: 17, spot: 10.5 };
+export const AREA = { depth: 14, hz: 17, spot: 10.5, small: 5 };
 export const GOAL = { hz: 3.66, h: 2.44, depth: 2, post: 0.07 };
 export const HALF_SECONDS = 120;
 
@@ -35,6 +35,9 @@ export const SLIDE = {
   stop: 0.62, // seconds to come to rest on anything else
   time: 0.95, // back on his feet
   reach: 0.55, // it can win the ball or bring someone down until then
+  trip: 1.05, // seconds the man robbed of the ball stays down
+  poke: 4.2, // pace of the ball he wins: it must not run away from him
+  rise: 0.5, // having won it he gets up from this point of the clock
   down: 0.12, // on the floor from here on
   clock: { ice: 0.04, mud: 0.5 } as Record<string, number>, // on ice just enough to end, sooner or later; in mud a little further than on grass
 };
@@ -63,7 +66,18 @@ export const AIM = {
   max: 1.5, // real seconds available to aim
   timescale: 0.26,
   range: 25,
+  near: (AREA.depth + AREA.small) / 2, // metres from the goal line: closer than this there is no time to aim
   blurStart: 1.15,
   blurEnd: 0.12,
+};
+/** The computer aims too, now and then, and only against a person, who gets the goalkeeper for the occasion. */
+export const DUEL = {
+  chance: 0.6, rest: 12, // of the times it would shoot from there; seconds of play between one and the next
+  room: 1.1, // metres it needs from the nearest opponent
+  time: [0.85, 1.35], commit: 0.6, // real seconds spent aiming; share of them spent bluffing
+  blur: 0.5, // share of the level's shooting error left once aimed
+  walk: 5.2, wide: 3.5, // the goalkeeper's side-steps
+  early: 0.45, // travel of a dive made before the shot is off
+  grace: 0.2, // real seconds before the dive button listens
 };
 export const DIVE_SPEED = 4.7; // goalkeeper, m/s: the single biggest lever on how many goals are scored

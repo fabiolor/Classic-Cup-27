@@ -25,8 +25,10 @@ piede: condurla è una serie di tocchi, e tra un tocco e l'altro chiunque può p
 - **Cross e lancio.** Stesso tasto tenuto premuto più di 0,17 secondi. Il lancio (`LOB`, `planLob`) cade nello spazio
   entro 8 metri dal compagno dove lui arriva in tempo e l'avversario più vicino no; il punto conta ad altezza petto, dove
   la palla si prende davvero. In area invece la palla viene alzata sul compagno.
-- **Tiro.** Tocco: tiro rapido. Tenuto entro 25 metri: mira da dietro, al massimo 1,5 secondi. Più si aspetta, più è
-  preciso.
+- **Tiro.** Tocco: tiro rapido. Tenuto: mira da dietro, al massimo 1,5 secondi. Più si aspetta, più è preciso. Si può
+  mirare da 25 metri fino a 9,5 dalla linea di fondo, cioè a metà tra il limite dell'area grande e quello della piccola
+  (`AIM.range`, `AIM.near`). Quando si può, sulla testa del giocatore compare "PRENDI LA MIRA".
+- **Il computer che prende la mira** (`DUEL`). Solo contro una persona, che in quel momento comanda il portiere: vedi 5 bis.
 - **Al volo e di testa.** Tiro o passaggio premuti mentre la palla arriva.
 - **Dribbling.** Avanti = tacco sopra la testa, di lato = sterzata, indietro = suola, da fermo = doppio passo. Ingannano
   solo i difensori vicini e di fronte.
@@ -49,14 +51,36 @@ Tutte le probabilità stanno tra il **20%** e l'**80%** (`duel` in `sheet.ts`).
 | --- | --- |
 | Contrasto in piedi arrivato sulla palla | 50% + 10% × (mio Attacco − sua Difesa) |
 | Difensore solo sulla strada, senza contrasto, con la palla lontana dal piede | 65% + 10% × (mia Tecnica − sua Difesa) |
-| Scivolata arrivata sulla palla | 0%: la palla è sempre persa |
+| Scivolata arrivata sulla palla | 0%: la palla è sempre persa e chi la perde inciampa |
 | Scivolata che prende il giocatore e non la palla | fallo, rigore se in area |
 
+- Dopo una **scivolata riuscita** chi ha perso la palla resta a terra circa un secondo (`SLIDE.trip`), la palla si
+  allontana piano e chi ha scivolato si rialza prima. La riprende chi ha scivolato nel 71% dei casi, un compagno nel 21%,
+  l'avversario derubato nell'1% (prima: 2%, 31% e 44%). Vale anche a parti invertite.
 - Il ruolo sposta il risultato di pochi punti: un attaccante tiene meglio palla, un terzino la ruba meglio (`attrs.ts`).
 - Il difensore superato resta sbilanciato per circa 0,4 secondi.
 - Se la palla è stata allungata con uno scatto, un contrasto che la raggiunge la porta sempre via.
 - Il dado si tira solo se il difensore arriva davvero sulla palla: chi lo evita passa sempre.
 - Una finta riesce più spesso se Tecnica supera la Difesa di chi la subisce: circa 16% in più, in proporzione, per punto.
+
+## 5 bis. Il portiere
+
+- **Retropassaggio.** Se un compagno gliela passa di piede, il portiere non può usare le mani finché non la tocca qualcun
+  altro: la gioca con i piedi e lo comanda chi gioca. Se perde palla, la porta è vuota. Di testa si può.
+- **Duello sul tiro mirato del computer** (`DUEL`). Quando il computer tirerebbe da dove si può mirare e ha un metro di
+  spazio, il 60% delle volte prende la mira; tra una e l'altra passano almeno 12 secondi di gioco. Circa 3 a partita.
+  - Il mirino si vede ma fino al 60% del tempo può essere una finta. La traiettoria non si vede.
+  - Sinistra e destra spostano il portiere, K lo tuffa verso la direzione tenuta. Altezza e distanza le regola lui.
+  - Chi si tuffa prima del tiro viene spiazzato.
+  - Il rallentatore continua, più leggero, durante il volo della palla (`flight` in `LEVELS`).
+  - Finito il tiro il portiere torna al computer. In ogni altra situazione resta automatico.
+- Gol subiti nei duelli da un portiere simulato che si tuffa dalla parte giusta (600 duelli per riga):
+
+| Riflessi | Facile | Normale | Difficile |
+| --- | --- | --- | --- |
+| 0,3 secondi | 15% | 15% | 21% |
+| 0,5 secondi | 22% | 29% | 48% |
+| Non fa niente | 87% | 89% | 94% |
 
 ## 6. Coppa del Caso: le squadre
 
