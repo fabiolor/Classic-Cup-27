@@ -50,7 +50,6 @@ export class View {
   private fx = new Effects();
   private was: { act: string; next: number }[] = [];
   match!: Match;
-  private spot: THREE.Mesh; // drop shadow that keeps the ball easy to find, in the air and in the shade
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -67,8 +66,6 @@ export class View {
 
     this.ball.add(new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 20, 14), lineMaterial(0x111111, 1.25)));
     this.ball.scale.setScalar(BALL_SIZE);
-    this.spot = new THREE.Mesh(new THREE.CircleGeometry(0.24, 24), new THREE.MeshBasicMaterial({ color: 0x04130c, transparent: true, opacity: 0.5, depthWrite: false }));
-    this.spot.rotation.x = -Math.PI / 2; this.scene.add(this.spot);
     this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 4), new THREE.MeshBasicMaterial({ color: 0xffe14a }));
     this.marker.rotation.x = Math.PI;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 36), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.85, depthWrite: false }));
@@ -141,7 +138,6 @@ export class View {
     ink.seed.value = Math.floor(this.time * 9);
     const bx = lerp(a.b[0], m.ball.p.x, alpha), by = lerp(a.b[1], m.ball.p.y, alpha), bz = lerp(a.b[2], m.ball.p.z, alpha);
     this.ball.position.set(bx, by + BALL.r * (BALL_SIZE - 1), bz);
-    this.spot.position.set(bx, 0.02, bz); this.spot.scale.setScalar(1 + Math.min(by, 6) * 0.12);
     const w = m.ball.w, ws = hyp(w.x, w.y, w.z), sdt = dt * m.timescale;
     if (ws > 0.01) this.ball.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(w.x / ws, w.y / ws, w.z / ws), ws * sdt));
     m.players.forEach((p, i) => {
