@@ -1,7 +1,7 @@
 import { AIM, CIRCLE, DASH, DAWDLE, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
 import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, solveShot, stepBall } from './ball';
 import { Birds } from './birds';
-import { Referee, rollFacing, rollSpeed } from './referee';
+import { RefKind, Referee, rollFacing, rollSpeed } from './referee';
 import { V3, clamp, dist, hyp, lerp, rng, segDist, smooth, turnTo, v3, wrap } from './math';
 import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind, Player, Stats, noInput } from './types';
 import { home, runAI } from './ai';
@@ -18,7 +18,7 @@ const flightTime = (L: number) => 0.45 + Math.sqrt(L) * 0.27;
 const KICKOFF_LINE = 0.5;
 const LOCKED: ActKind[] = ['stumble', 'slide', 'dive', 'throw'];
 
-export interface MatchOptions { human?: [boolean, boolean]; level?: Level; seed?: number; halfSeconds?: number; sheets?: [Sheet, Sheet] }
+export interface MatchOptions { human?: [boolean, boolean]; level?: Level; seed?: number; halfSeconds?: number; sheets?: [Sheet, Sheet]; referee?: RefKind }
 
 export class Match {
   players: Player[] = [];
@@ -82,7 +82,7 @@ export class Match {
         tx: 0, tz: 0, think: 0, wx: 0, wz: 0,
       });
     }
-    this.referee = new Referee(o.seed ?? 1, this.players[6]);
+    this.referee = new Referee(o.seed ?? 1, this.players[6], o.referee);
     this.place('kickoff', 0, 0, 0);
   }
 

@@ -114,7 +114,7 @@ export class Figure {
   carry = false; // both hands on the poles of a stretcher
 
   /** Big head, big boots, slim limbs: reads from the broadcast camera, leaves room for a face. */
-  constructor(p: Player, { shirt, shorts, socks, trim }: Kit, squad: Squad, back = String(p.num)) {
+  constructor(p: Player, { shirt, shorts, socks, trim }: Kit, squad: Squad, back = String(p.num), private stout = 0) {
     const skin = SKINS[(p.id * 3 + p.team) % 4];
     const add = (name: string, g: THREE.BufferGeometry, color: number, parent: THREE.Object3D = this.root) => {
       const o = squad.part(g, color);
@@ -136,6 +136,13 @@ export class Figure {
     this.root.add(this.m.num);
     ball('yoke', 0.182, shirt).scale.set(0.78, 0.6, 1.1);
     ball('seat', 0.15, shorts).scale.set(1, 0.85, 1.08);
+    if (stout) {
+      // A belly that arrives first, and everything else to match. Limbs are stretched along y only, so this girth stays.
+      ball('belly', 0.29, shirt).scale.set(1, 0.92, 1.06);
+      this.m.torso.scale.set(1.25, 1, 1.45); this.m.hips.scale.set(1.6, 1, 1.6); this.m.seat.scale.multiplyScalar(1.35);
+      this.m.yoke.scale.multiplyScalar(1.2); this.m.neck.scale.set(1.5, 1, 1.5);
+      ball('chin', 0.1, skin).scale.set(1.05, 0.62, 1.3); // the second one
+    }
     for (const s of ['L', 'R']) {
       ball('shoulder' + s, 0.082, shirt); ball('elbow' + s, 0.043, p.gk ? shirt : skin);
       ball('hipj' + s, 0.122, shorts); ball('knee' + s, 0.066, skin);
@@ -147,6 +154,7 @@ export class Figure {
       add('shin' + s, limbGeo(0.055, 0.074), socks);
       add('band' + s, limbGeo(0.075, 0.077), trim);
       ball('boot' + s, 0.098, p.gk ? 0x30343c : [0xff7a1a, 0xf4f6fa, 0x2ad0c8, 0xffe14a][slot % 4]).scale.set(1.7, 0.78, 0.9);
+      if (stout) for (const n of ['short', 'thigh', 'shin', 'band', 'arm', 'sleeve', 'cuff']) this.m[n + s].scale.set(1.3, 1, 1.3);
     }
   }
 
@@ -160,6 +168,8 @@ export class Figure {
       : aiming || near || k === 'slide' || k === 'poke' || k === 'dash' ? 'fierce'
       : (time * 0.31 + p.id * 0.37) % 1 < 0.035 ? 'blink' : 'calm';
   }
+
+  private down(k: string) { return k === 'ko' || k === 'roll' || k === 'stumble'; }
 
   private limb(name: string, a: P, b: P) {
     const o = this.m[name], d = b.clone().sub(a), l = d.length() || 1e-4;
@@ -393,12 +403,23 @@ export class Figure {
       feet[0].z = -0.24; feet[1].z = 0.24;
     }
 
+    if (this.stout) {
+      // Walks leaning back to balance the load, feet apart, arms held out by his own sides, everything wobbling.
+      if (!this.down(k)) chest.x -= 0.05 + 0.03 * amp;
+      for (const i of [0, 1]) { const sg = i ? 1 : -1; feet[i].z += sg * 0.05; if (!this.down(k) && k !== 'point' && !blown) hands[i].z += sg * 0.13; }
+    }
+
     // ---- skin the skeleton
     const spine = chest.clone().sub(hip).normalize();
     const neck = chest.clone().addScaledVector(spine, 0.12);
     this.limb('torso', hip.clone().addScaledVector(spine, 0.14), chest.clone().addScaledVector(spine, -0.08));
     this.limb('hips', hip.clone().addScaledVector(spine, -0.02), hip.clone().addScaledVector(spine, 0.06));
     this.limb('neck', chest, neck);
+    if (this.stout) {
+      const front = V(1, 0, 0).addScaledVector(spine, -spine.x).normalize(), jig = Math.sin(ph * 2 + 0.8) * 0.022 * amp + (p.spent > 0 ? breath * 0.02 : 0);
+      this.m.belly.position.copy(hip).addScaledVector(spine, 0.2 + jig).addScaledVector(front, 0.07);
+      this.m.chin.position.copy(neck).addScaledVector(spine, 0.03).addScaledVector(front, 0.045);
+    }
     const tilt = this.m.torso.quaternion;
     this.m.yoke.position.copy(chest).addScaledVector(spine, -0.03); this.m.yoke.quaternion.copy(tilt);
     this.m.seat.position.copy(hip).addScaledVector(spine, -0.03); this.m.seat.quaternion.copy(tilt);

@@ -3,13 +3,18 @@ import { DT } from '../sim/constants';
 import { AID, FLOCK, Hurt, POST } from '../sim/birds';
 import { clamp, hyp, lerp, smooth, turnTo, wrap } from '../sim/math';
 import type { Match } from '../sim/match';
+import type { RefKind } from '../sim/referee';
 import type { Player } from '../sim/types';
 import { Figure, Kit, Squad } from './figure';
 import type { Effects } from './fx';
 
 const BLUE = 0x3f7fe0, WING = 0x2f66c4, TAIL = 0x2a5ab0, CREAM = 0xfff3dc, BEAK = 0xffa31a;
 const MEDIC: Kit = { shirt: 0xff8a1e, shorts: 0x263257, socks: 0xffffff, trim: 0xffffff };
-const REFEREE: Kit = { shirt: 0x262a35, shorts: 0x15171d, socks: 0x15171d, trim: 0xffe14a };
+const REFEREE: Record<RefKind, Kit> = {
+  normal: { shirt: 0x262a35, shorts: 0x15171d, socks: 0x15171d, trim: 0xffe14a },
+  fit: { shirt: 0xa6ff2a, shorts: 0x15171d, socks: 0xa6ff2a, trim: 0x15171d }, // fluorescent, like his running shoes
+  fat: { shirt: 0x262a35, shorts: 0x15171d, socks: 0x15171d, trim: 0xffe14a },
+};
 const AWAY = -60; // parts not on stage are parked under the pitch
 const HELD = 1 / 13; // drawings a second, like the players
 const BEDS = 4; // bandaged birds that can be on stage at once
@@ -35,7 +40,7 @@ export class Aviary {
   private medics: { p: Player; f: Figure; a: number }[];
   private judge: Figure; private dizzy: Doll[] = [];
   private axis = 0; private lift = 0.12;
-  private time = 0; private puff = 0; private spark = 0;
+  private time = 0; private puff = 0; private sweat = 0; private spark = 0;
 
   constructor(m: Match) {
     for (let i = 0; i < FLOCK.size; i++) this.flock.push(this.doll(i === FLOCK.size - 1 ? 'late' : 'well'));
@@ -49,7 +54,7 @@ export class Aviary {
       this.group.add(f.root);
       return { p, f, a: Math.PI / 2 };
     });
-    this.judge = new Figure(m.referee.p, REFEREE, this.squad, ''); this.group.add(this.judge.root);
+    this.judge = new Figure(m.referee.p, REFEREE[m.referee.kind], this.squad, '', m.referee.kind === 'fat' ? 1 : 0); this.group.add(this.judge.root);
     for (let i = 0; i < 3; i++) { const d = this.doll('well'); d.root.scale.setScalar(0.62); this.dizzy.push(d); }
     this.squad.build();
     this.group.add(this.squad.group);
@@ -109,16 +114,22 @@ export class Aviary {
       }
       d.root.updateMatrixWorld(true);
     });
-    this.referee(m, t, back, dt);
+    this.referee(m, t, back, dt, fx);
     this.rescue(m, back, dt);
     this.patients(m, t, back, fx);
     this.squad.flush();
   }
 
-  private referee(m: Match, t: number, back: number, dt: number) {
+  private referee(m: Match, t: number, back: number, dt: number, fx: Effects) {
     const p = m.referee.p, a = p.act, h = new THREE.Vector3();
     this.judge.pose(p, p.x - p.vx * back, 0, p.z - p.vz * back, p.facing, m.ball.p, Math.max(0, a.t - back), dt, false, false);
     this.judge.headAt(h);
+    if (p.tired > 0 && dt > 0 && !m.referee.down && (this.sweat -= dt) <= 0) {
+      this.sweat = p.spent > 0 ? 0.16 : 0.34;
+      const an = Math.random() * 6.28, c = Math.cos(p.facing), s = Math.sin(p.facing);
+      fx.add('drop', h.x + Math.cos(an) * 0.2, h.y + 0.14, h.z + Math.sin(an) * 0.2, { v: [Math.cos(an) * 1.3 + p.vx * 0.6, 1.9, Math.sin(an) * 1.3 + p.vz * 0.6], size: 0.16, len: 0.26, life: 0.45, g: 9, color: 0x9fdcff });
+      if (p.spent > 0 && Math.random() < 0.6) fx.add('breath', h.x + c * 0.34, h.y - 0.08, h.z + s * 0.34, { v: [c * 1.6, 0.35, s * 1.6], size: 0.26, life: 0.5 });
+    }
     // Out cold: small birds go round and round his head until he is on his feet again.
     const on = a.kind === 'ko' && a.t > 0.5 && a.t < a.dur - 0.4;
     this.dizzy.forEach((d, i) => {

@@ -1,5 +1,5 @@
 import { AIM, DT, PITCH } from './sim/constants';
-import { Match } from './sim/match';
+import { Match, MatchOptions } from './sim/match';
 import { LEVELS } from './sim/types';
 import { REROLLS, STATS, Sheet, TOP, draw, duel, even } from './sim/sheet';
 import { NAMES, list, web } from './sheets';
@@ -24,6 +24,7 @@ function demo() {
 
 const COLOURS = ['#2f86ff', '#ff4455'];
 let sheets: [Sheet, Sheet] = [draw(Math.random), draw(Math.random)], left = REROLLS, solo = true;
+let choice: Pick<MatchOptions, 'referee'> = {}; // what is set by hand in the trial instead of being drawn
 let changed = false; // this match had its characteristics altered during play
 let trial = false; // characteristics set by hand instead of drawn, to feel what each one does
 let rolling: { t: number; sides: number[] } | null = null;
@@ -107,7 +108,7 @@ $('kick').onclick = () => { if (state === 'tune') tuning(); else if (state === '
 
 function start(human: boolean) {
   sound.start(); controls.swallow(); $('draw').hidden = true;
-  match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff, sheets });
+  match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff, sheets, ...choice });
   view.setMatch(match);
   state = 'play'; acc = 0; changed = false;
   $('menu').hidden = true; $('score').hidden = $('radar').hidden = false; $('hint').hidden = !human;
@@ -208,13 +209,14 @@ function events() {
     if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); freeze = 0.07; }
     if (e.kind === 'save') view.bang(1.2);
     if (e.kind === 'bird') { view.birdHit(); freeze = 0.06; }
-    if (e.kind === 'ref' && e.text !== 'bump') { view.floored(); freeze = 0.06; }
+    if (e.kind === 'ref' && e.text !== 'bump' && e.text !== 'belly') { view.floored(); freeze = 0.06; }
     if (e.kind === 'goal') view.goal();
     if (e.kind === 'post') { view.hitPost(); view.bang(1.4); }
     if (state !== 'play') continue;
     if (e.kind === 'goal') say('GOL!', true);
     if (e.kind === 'post') say('Palo!');
     if (e.kind === 'ref' && e.text === 'ko') say('Arbitro KO!', false, true);
+    if (e.kind === 'ref' && e.text === 'belly' && match.human[0] && e.id === match.active[0]) say('Rimbalzato sull\'arbitro!', false, true);
     if (e.kind === 'ref' && e.text === 'roll') say('Arbitro falciato!', false, true);
     if (e.kind === 'bird') say('Povero uccellino!', false, true);
     if (e.kind === 'half') say('Fine primo tempo', true);
@@ -309,5 +311,5 @@ function advance(dt: number, draw = true) {
 
 declare global { interface Window { game: unknown } }
 /** Console and test hook. */
-window.game = { get match() { return match; }, view, start, table, get state() { return state; }, get sheets() { return sheets; }, advance, freeze: () => { frozen = true; } };
+window.game = { get match() { return match; }, view, start, table, get state() { return state; }, get sheets() { return sheets; }, get choice() { return choice; }, advance, freeze: () => { frozen = true; } };
 requestAnimationFrame((n) => { last = n; frame(n); });
