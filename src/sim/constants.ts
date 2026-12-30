@@ -29,6 +29,15 @@ export const PLAYER = {
 };
 
 /** The burst: a few strides in a locked direction, then the body has to be brought back under control. */
+/** Sliding tackle: its clock all but stops on ice, so it lasts until the ice does. */
+export const SLIDE = {
+  speed: 9.6,
+  stop: 0.62, // seconds to come to rest on anything else
+  time: 0.95, // back on his feet
+  reach: 0.55, // it can win the ball or bring someone down until then
+  down: 0.12, // on the floor from here on
+  ice: 0.04, // pace of the clock on ice: just enough to end, sooner or later
+};
 export const DASH = {
   time: 0.4, // direction locked, times the player's `burst`
   recover: 0.3, // afterwards the legs answer slowly for this long

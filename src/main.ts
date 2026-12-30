@@ -238,7 +238,7 @@ function events() {
     if (e.kind === 'post') { view.hitPost(); view.bang(1.4); }
     if (state !== 'play') continue;
     if (e.kind === 'goal') say('GOL!', true);
-    if (e.kind === 'post') say('Palo!');
+    if (e.kind === 'post' && match.phase === 'play') say('Palo!'); // not when the ball is already dead or in
     if (e.kind === 'ref' && e.text === 'ko') say('Arbitro KO!', false, true);
     if (e.kind === 'ref' && e.text === 'belly' && match.human[0] && e.id === match.active[0]) say('Rimbalzato sull\'arbitro!', false, true);
     if (e.kind === 'ref' && e.text === 'roll') say('Arbitro falciato!', false, true);

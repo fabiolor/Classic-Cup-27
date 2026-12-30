@@ -1,4 +1,4 @@
-import { AIM, CIRCLE, DASH, DAWDLE, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
+import { AIM, CIRCLE, DASH, DAWDLE, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, SLIDE, PLAYER, TEAM } from './constants';
 import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, solveShot, stepBall } from './ball';
 import { Birds } from './birds';
 import { Plan, Weather } from './weather';
@@ -477,7 +477,7 @@ export class Match {
 
   startTackle(p: Player, kind: 'slide' | 'poke', ang: number) {
     p.facing = ang;
-    this.setAct(p, kind, kind === 'slide' ? 0.95 : 0.42, 0, Math.cos(ang), 0, Math.sin(ang));
+    this.setAct(p, kind, kind === 'slide' ? SLIDE.time : 0.42, 0, Math.cos(ang), 0, Math.sin(ang));
   }
 
   /** Dribbling moves. The stick is read relative to the run, not to the screen. */
@@ -692,7 +692,7 @@ export class Match {
           if (a.t < a.contact) { const s = DASH.speed * p.attr.speed * (1 - 0.22 * (a.t / a.contact)); wx = a.x * s; wz = a.z * s; acc = 110; }
           else acc = own ? 30 : 11; // pay for it: slow to stop, slow to turn
           break;
-        case 'slide': { const s = 9.6 * Math.max(0, 1 - a.t / 0.62); wx = a.x * s; wz = a.z * s; acc = 200; break; }
+        case 'slide': { const s = SLIDE.speed * Math.max(0, 1 - a.t / SLIDE.stop); wx = a.x * s; wz = a.z * s; acc = 200; break; }
         case 'poke': { const s = a.t < 0.17 ? 8 : 1.5; wx = a.x * s; wz = a.z * s; acc = 90; break; }
         case 'stumble': wx = wz = 0; acc = 9; break;
         case 'roll': { const s = rollSpeed(a.t); wx = a.x * s; wz = a.z * s; acc = 200; break; }
@@ -768,13 +768,19 @@ export class Match {
     }
   }
 
+  /** Down on the ice: nothing stops him before the edge of it, or of the pitch. */
+  private gliding(p: Player) {
+    const a = p.act;
+    return a.kind === 'slide' && a.t >= SLIDE.down && a.t < SLIDE.reach && Math.abs(p.x) < PITCH.hx + 1 && Math.abs(p.z) < PITCH.hz + 1 && this.weather.surface(p.x, p.z).kind === 'ice';
+  }
+
   private runActs(dt: number) {
     const b = this.ball;
     for (const p of this.players) {
       const a = p.act;
       if (a.kind === 'none') continue;
       const t0 = a.t;
-      a.t += dt;
+      a.t += this.gliding(p) ? dt * SLIDE.ice : dt;
       if (p.kick && a.t >= a.contact) {
         // Never swing at thin air: wait the instant it takes for the ball to be in reach.
         if (this.owner === p.id && !this.piece && dist(p, b.p) > 1.25) { a.t = t0; continue; }
@@ -1013,7 +1019,7 @@ export class Match {
 
   private tackle(p: Player): boolean {
     const b = this.ball, a = p.act, slide = a.kind === 'slide';
-    if (a.y || a.t > (slide ? 0.55 : 0.2)) return false; // a.y marks a tackle already resolved
+    if (a.y || a.t > (slide ? SLIDE.reach : 0.2)) return false; // a.y marks a tackle already resolved
     const foot = { x: p.x + a.x * (slide ? 0.8 : 0.6), z: p.z + a.z * (slide ? 0.8 : 0.6) };
     const own = this.owner >= 0 ? this.players[this.owner] : null;
     const onBall = segDist(b.p, p, foot).d < (slide ? 0.42 : 0.36) && b.p.y < 0.7;

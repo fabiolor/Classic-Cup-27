@@ -58,6 +58,21 @@ describe('weather', () => {
       for (let i = 0; i < 120 * 70; i++) { m.step(); expect(m.birds.flock.length).toBe(0); }
     }
   }, 20000);
+  it('keeps a sliding tackle going to the end of the ice, and no further', () => {
+    const length = (kind: 'ice' | 'grass', edge: number) => {
+      const m = new Match({ human: [false, false], seed: 3, weather: 'sun' }), p = m.players[5];
+      m.phase = 'play'; m.piece = null; m.players.forEach((q, i) => { if (q !== p) { q.x = -38; q.z = -25 + i * 2; } });
+      m.weather.surface = (x: number) => (x < edge ? GROUNDS[kind === 'ice' ? 'ice' : 'wet'] : GROUNDS.wet);
+      m.referee.p.x = -30; p.x = 0; p.z = 12; m.ball.p = v3(-38, 0.13, 26); m.startTackle(p, 'slide', 0);
+      let n = 0; while (p.act.kind === 'slide' && n++ < 120 * 20) { m.ball.p = v3(-38, 0.13, 20); m.ball.v = v3(); m.step(); } // the ball stays in play
+      return p.x;
+    };
+    const grass = length('grass', 0), short = length('ice', 8), long = length('ice', 20);
+    expect(grass).toBeLessThan(3.5);
+    expect(short).toBeGreaterThan(8); expect(short).toBeLessThan(8 + grass);
+    expect(long).toBeGreaterThan(20); expect(long).toBeLessThan(20 + grass);
+    expect(length('ice', 99)).toBeLessThan(PITCH.hx + 2.1); // the pitch ends before the ice does
+  });
   it('is part of what the seed decides', () => {
     const run = () => { const m = new Match({ human: [false, false], seed: 21, weather: 'rain-ice' }); for (let i = 0; i < 6000; i++) m.step(); return JSON.stringify([m.ball, m.score, m.weather.at]); };
     expect(run()).toBe(run());

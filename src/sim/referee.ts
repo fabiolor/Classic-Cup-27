@@ -1,5 +1,5 @@
 import { bounceOff } from './ball';
-import { BALL, PITCH, PLAYER } from './constants';
+import { BALL, PITCH, SLIDE, PLAYER } from './constants';
 import { clamp, dist, hyp, lerp, rng, segDist, turnTo, wrap } from './math';
 import type { Match } from './match';
 import type { ActKind, Player } from './types';
@@ -140,7 +140,7 @@ export class Referee {
       const dx = p.x - q.x, dz = p.z - q.z;
       if (dx > 1.6 || dx < -1.6 || dz > 1.6 || dz < -1.6) continue;
       const a = q.act;
-      if (a.kind === 'slide' && a.t < 0.55 && segDist(p, q, { x: q.x + a.x * 0.8, z: q.z + a.z * 0.8 }).d < 0.6) return this.fall(m, 'roll', REF.roll, a.x, a.z, 4);
+      if (a.kind === 'slide' && a.t < SLIDE.reach && segDist(p, q, { x: q.x + a.x * 0.8, z: q.z + a.z * 0.8 }).d < 0.6) return this.fall(m, 'roll', REF.roll, a.x, a.z, 4);
       if (q.act.kind === 'roll' || q.act.kind === 'stumble') continue;
       const d = hyp(dx, dz), min = PLAYER.r * (1 + wide);
       if (d >= min || d < 1e-4) continue;

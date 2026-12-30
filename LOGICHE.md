@@ -121,7 +121,7 @@ punti sopra il 3 e abbassano quello dei punti sotto. I duelli del punto 5 usano 
 
 ## 9. Meteo
 
-Il meteo agisce sulla palla e mai sulla corsa: i giocatori hanno i tacchetti (`weather.ts`). C'è al massimo un cambio a
+Il meteo agisce sulla palla e mai sulla corsa: i giocatori hanno i tacchetti (`weather.ts`). Unica eccezione la scivolata. C'è al massimo un cambio a
 partita, tra il 25% e il 60% del tempo, annunciato. Il cielo cambia in 5 secondi, il terreno in 20.
 
 | Partita | Frequenza (`PLANS`) |
@@ -144,6 +144,8 @@ partita, tra il 25% e il 60% del tempo, annunciato. Il cielo cambia in 5 secondi
 
 - La mappa di pozze, fango e ghiaccio è diversa in ogni partita ed è la stessa per fisica e grafica: la palla si ferma
   dove si vede l'acqua. Il dischetto di centrocampo resta asciutto.
+- **Scivolata sul ghiaccio** (`SLIDE`): dura fino alla fine della lastra, perdendo pochissima velocità, o fino al bordo del
+  campo. Per tutto il tragitto può prendere la palla, fare fallo e falciare l'arbitro. Finché scivola non si comanda.
 - Chi passa conosce il terreno: sulla neve e nel fango il passaggio rasoterra parte più forte. Una pozza sulla strada
   vale come un avversario: il computer la evita e l'anello del compagno diventa arancione. Il lancio la scavalca.
 - Gol a partita, computer contro computer, 200 partite per tipo (±0,12): sole 3,8; sole e pioggia 3,4; pioggia 3,3;
