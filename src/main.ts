@@ -77,11 +77,14 @@ function events() {
     if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); freeze = 0.07; }
     if (e.kind === 'save') view.bang(1.2);
     if (e.kind === 'bird') { view.birdHit(); freeze = 0.06; }
+    if (e.kind === 'ref' && e.text !== 'bump') { view.floored(); freeze = 0.06; }
     if (e.kind === 'goal') view.goal();
     if (e.kind === 'post') { view.hitPost(); view.bang(1.4); }
     if (state !== 'play') continue;
     if (e.kind === 'goal') say('GOL!', true);
     if (e.kind === 'post') say('Palo!');
+    if (e.kind === 'ref' && e.text === 'ko') say('Arbitro KO!', false, true);
+    if (e.kind === 'ref' && e.text === 'roll') say('Arbitro falciato!', false, true);
     if (e.kind === 'bird') say('Povero uccellino!', false, true);
     if (e.kind === 'half') say('Fine primo tempo', true);
     if (e.kind === 'end') say('Fischio finale', true);
@@ -105,6 +108,7 @@ function radar() {
     c.fillStyle = on ? '#ffd92e' : p.team ? '#ff5563' : '#6db1ff';
     c.beginPath(); c.arc(p.x, p.z, on ? 2 : 1.5, 0, 7); c.fill();
   }
+  c.fillStyle = '#14161c'; c.beginPath(); c.arc(match.referee.p.x, match.referee.p.z, 1.2, 0, 7); c.fill();
   // The flock shows up here before it reaches the picture.
   c.strokeStyle = '#c9f0ff'; c.lineWidth = 0.7;
   for (const b of match.birds.flock) if (!b.gone) { c.beginPath(); c.moveTo(b.x - 1.4, b.z - 0.9); c.lineTo(b.x, b.z); c.lineTo(b.x + 1.4, b.z - 0.9); c.stroke(); }

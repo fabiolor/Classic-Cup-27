@@ -137,12 +137,15 @@ function goal(s: number) {
   return g;
 }
 
-/** Eight supporters, drawn once and repeated by the thousand. */
-const supporters = () => canvasTex(1024, 256, (c) => {
+/** How far the head is turned in each drawing, in degrees; the other way round is the mirror image. */
+const TURNS = [0, 30, 60, 92, 150], ROWS = TURNS.length + 1;
+/** Eight supporters: a row of bodies, then a row of heads for every turn of the neck. */
+const supporters = () => canvasTex(1024, 256 * ROWS, (c) => {
   const shirts = ['#1f6fe5', '#1f6fe5', '#ffffff', '#d7202f', '#1f6fe5', '#f2b92a', '#2b3a67', '#d7202f'];
   const hair = ['#3b2418', '#1b1720', '#d9982e', '#5b2f1a', '#1b1720', '#8d3f22', '#cfd4de', '#2b1d18'];
   const skin = ['#ffd3ad', '#e5a878', '#ffd3ad', '#a9683f', '#ffd3ad', '#e5a878', '#ffd3ad', '#8a5230'];
   c.lineJoin = c.lineCap = 'round';
+  const poly = (p: number[][]) => { c.beginPath(); p.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); c.stroke(); };
   for (let i = 0; i < 8; i++) {
     const up = i % 3 !== 1;
     c.save(); c.translate(i * 128 + 64, 0);
@@ -153,12 +156,26 @@ const supporters = () => canvasTex(1024, 256, (c) => {
     c.strokeStyle = INK; c.lineWidth = 6;
     c.fillStyle = shirts[i]; c.beginPath(); c.moveTo(-34, 256); c.lineTo(-36, 160); c.quadraticCurveTo(0, 138, 36, 160); c.lineTo(34, 256); c.fill(); c.stroke();
     c.fillStyle = 'rgba(20,20,90,.28)'; c.beginPath(); c.moveTo(6, 256); c.lineTo(12, 152); c.lineTo(36, 160); c.lineTo(34, 256); c.fill();
-    c.fillStyle = skin[i]; c.beginPath(); c.ellipse(0, 112, 31, 34, 0, 0, 7); c.fill(); c.stroke();
-    c.fillStyle = hair[i]; c.beginPath();
-    [[-35, 116], [-40, 84], [-22, 80], [-14, 58], [4, 74], [22, 60], [26, 82], [41, 90], [33, 116], [20, 98], [2, 104], [-18, 97]].forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
-    c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = INK; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 13, 117, 4, 7, 0, 0, 7); c.fill(); }
-    c.fillStyle = '#8b2430'; c.beginPath(); c.ellipse(0, 133, 9, up ? 8 : 3, 0, 0, 7); c.fill();
+    TURNS.forEach((deg, r) => {
+      const a = (deg * Math.PI) / 180, R = 31, at = (o: number) => Math.sin(a + o) * R, seen = (o: number) => Math.cos(a + o);
+      c.save(); c.translate(0, 256 * (r + 1)); c.strokeStyle = INK; c.lineWidth = 6;
+      if (deg > 40 && deg < 120) { c.fillStyle = skin[i]; poly([[22, 112], [38 + (deg > 80 ? 4 : 0), 123], [24, 130]]); } // nose
+      c.fillStyle = skin[i]; c.beginPath(); c.ellipse(0, 112, R, 34, 0, 0, 7); c.fill(); c.stroke();
+      if (deg < 120) {
+        c.fillStyle = INK;
+        for (const o of [-0.43, 0.43]) if (seen(o) > 0.12) { c.beginPath(); c.ellipse(at(o) * (deg > 80 ? 0.72 : 0.92), 117, 2.2 + 2 * seen(o), 7, 0, 0, 7); c.fill(); }
+        c.fillStyle = '#8b2430'; c.beginPath(); c.ellipse(at(0) * 0.86, 133, 2 + 7 * Math.max(0.25, seen(0)), up ? 8 : 3, 0, 0, 7); c.fill();
+      }
+      c.fillStyle = hair[i];
+      const e = deg < 20 ? -99 : deg < 120 ? -Math.cos(a - 0.25) * R - 2 : 99; // where the hair at the side of the head ends
+      if (e > 40) poly([[-36, 124], [-41, 84], [-22, 80], [-14, 58], [4, 74], [22, 60], [28, 80], [40, 88], [34, 124], [18, 140], [2, 134], [-18, 141]]);
+      else {
+        if (e > -40) { poly([[-34, 96], [-37, 124], [Math.min(-22, e - 8), 138], [e, 124], [e + 3, 98]]); if (deg > 40) { c.fillStyle = skin[i]; c.lineWidth = 4; c.beginPath(); c.ellipse(e + 5, 117, 6, 8, 0, 0, 7); c.fill(); c.stroke(); c.lineWidth = 6; c.fillStyle = hair[i]; } }
+        const k = at(0) * 0.35;
+        poly([[-35, 116 - (deg > 40 ? 10 : 0)], [-40, 84], [-22, 80], [-14, 58], [4, 74], [22, 60], [26, 82], [41, 90], [33, 116 - (deg > 40 ? 12 : 0)], [20 + k * 0.5, 98], [2 + k, 104], [-18 + k, 97]]);
+      }
+      c.restore();
+    });
     c.restore();
   }
 });
@@ -166,10 +183,10 @@ const supporters = () => canvasTex(1024, 256, (c) => {
 export class Stadium {
   group = new THREE.Group();
   private joy = 0;
-  private cheerU = { uT: { value: 0 }, uJoy: { value: 0 } };
+  private cheerU = { uT: { value: 0 }, uJoy: { value: 0 }, uBall: { value: new THREE.Vector3() }, uLate: { value: new THREE.Vector3() }, uFlock: { value: new THREE.Vector4() } };
   private heaven = heavens();
   private boxes: { m: THREE.Matrix4; c: THREE.Color; edge: boolean }[] = [];
-  private seats: { x: number; y: number; z: number }[] = [];
+  private seats: { x: number; y: number; z: number; pal: number }[] = [];
 
   constructor(r: THREE.WebGLRenderer) {
     this.group.add(this.heaven, ground(r), goal(1), goal(-1));
@@ -192,10 +209,13 @@ export class Stadium {
       for (let i = 0; i < 9; i++) {
         const d = k * 11 + i * 0.95, y = 1.5 + k * 7.2 + i * 0.62;
         put(len, 1, 0.97, i % 2 ? 0x8fa0be : 0x9fb0cc, 0, y - 0.5, d, false);
+        let left = -1; // seat still waiting for a friend
         for (let u = -len / 2 + 0.5; u < len / 2; u += 0.86) {
-          if (Math.random() < 0.07 || Math.abs(u % 16) < 0.8) continue; // empty seats and stairways
+          if (Math.random() < 0.07 || Math.abs(u % 16) < 0.8) { left = -1; continue; } // empty seats and stairways
           const [x, z] = at(u + (Math.random() - 0.5) * 0.2, d);
-          this.seats.push({ x, y: y + 0.72 + Math.random() * 0.14, z });
+          // Neighbours come in pairs that share a number, with opposite signs: they turn to each other.
+          const pair = left >= 0; left = pair ? -1 : this.seats.length;
+          this.seats.push({ x, y: y + 0.72 + Math.random() * 0.14, z, pal: pair ? -this.seats[this.seats.length - 1].pal : 0.01 + Math.random() * 0.98 });
         }
       }
       put(len, k ? 2.2 : 1.5, 0.4, k ? 0x20418f : 0x35508f, 0, k ? k * 7.2 + 0.1 : 0.75, k * 11 - 0.7);
@@ -243,23 +263,32 @@ export class Stadium {
   private buildCrowd() {
     const n = this.seats.length, g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 2);
     g.index = q.index; g.attributes = { ...q.attributes }; g.instanceCount = n;
-    const at = new Float32Array(n * 4);
+    const at = new Float32Array(n * 4), pal = new Float32Array(n);
     this.seats.forEach((s, i) => at.set([s.x, s.y, s.z, Math.floor(Math.random() * 8) + Math.random() * 0.99], i * 4));
+    this.seats.forEach((s, i) => { pal[i] = s.pal; }); g.setAttribute('pal', new THREE.InstancedBufferAttribute(pal, 1));
     g.setAttribute('seat', new THREE.InstancedBufferAttribute(at, 4));
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       toneMapped: false, uniforms: { map: { value: supporters() }, ...sun, ...this.cheerU },
       // Everything about a supporter is worked out on the GPU: turning to the camera, bouncing, cheering.
-      vertexShader: /* glsl */ `attribute vec4 seat; uniform float uT,uJoy; varying vec2 u; varying vec3 q; varying float lit; ${SHADE}
+      vertexShader: /* glsl */ `attribute vec4 seat; attribute float pal; uniform float uT,uJoy; uniform vec3 uBall,uLate; uniform vec4 uFlock; varying vec2 u,hd; varying vec3 q; varying float lit; ${SHADE}
         void main(){
-          float k=floor(seat.w), h=fract(seat.w); u=vec2((uv.x+k)/8.,uv.y);
+          float k=floor(seat.w), h=fract(seat.w); u=vec2((uv.x+k)/8.,(uv.y+${ROWS - 1}.)/${ROWS}.);
           float t=floor(uT*12.)/12.; // drawn at the same pace as the players
           float hop=max(0.,sin(t*(2.+uJoy*7.)+h*6.283))*(.05+uJoy*.5);
           q=seat.xyz+vec3(0.,hop,0.); lit=1.-standShade(q+vec3(0.,.4,0.)); if(abs(q.x)>49.&&q.x*uSun.x>0.) lit=0.; // the sun is behind that end
+          // Eyes on the ball, some quicker than others. A few chat with the friend in the next seat or follow the birds.
+          float who=abs(pal), turn=fract(sin(floor(uT*.28+who*17.)*12.9+who*431.)*43758.5);
+          vec2 e=mix(uBall.xz,uLate.xz,h)-q.xz; bool ends=abs(q.x)>49.;
+          if(uFlock.w>.5&&fract(who*7.3+h)<.22) e=uFlock.xz-q.xz;
+          if(uJoy<.2&&turn<.13) e=(ends?vec2(0.,1.):vec2(1.,0.))*sign(pal);
+          vec2 f=normalize(cameraPosition.xz-q.xz); e=normalize(e+vec2(1e-4));
+          float yaw=atan(dot(e,vec2(f.y,-f.x)),dot(e,f)), ya=abs(yaw), row=ya<.26?0.:ya<.78?1.:ya<1.3?2.:ya<2.1?3.:4.;
+          hd=vec2(((yaw<0.?1.-uv.x:uv.x)+k)/8.,(uv.y+${ROWS - 2}.-row)/${ROWS}.);
           vec4 c=viewMatrix*vec4(q,1.); c.xy+=position.xy*(.95+.2*h); gl_Position=projectionMatrix*c;
         }`,
-      fragmentShader: /* glsl */ `uniform sampler2D map; uniform vec3 uShade,uWarm,uHaze; varying vec2 u; varying vec3 q; varying float lit;
+      fragmentShader: /* glsl */ `uniform sampler2D map; uniform vec3 uShade,uWarm,uHaze; varying vec2 u,hd; varying vec3 q; varying float lit;
         void main(){
-          vec4 c=texture2D(map,u); if(c.a<.5) discard;
+          vec4 c=texture2D(map,u), hc=texture2D(map,hd); c=mix(c,hc,step(.5,hc.a)); if(c.a<.5) discard;
           float deep=smoothstep(-36.,-58.,q.z)*.35, l=step(.5,lit)*step(deep,.17); // the upper rows sit under the roof
           vec3 o=mix(c.rgb*uShade*(1.-deep),c.rgb*uWarm,l);
           gl_FragColor=vec4(mix(o,uHaze,.35*smoothstep(45.,190.,length(cameraPosition-q))),1.);
@@ -271,7 +300,10 @@ export class Stadium {
 
   cheer() { this.joy = 1; }
 
-  update(time: number, dt: number) {
+  /** `ball` and `flock`: what there is to look at. */
+  update(time: number, dt: number, ball: THREE.Vector3, flock?: { x: number; z: number }) {
+    this.cheerU.uBall.value.copy(ball); this.cheerU.uLate.value.lerp(ball, 1 - Math.exp(-dt * 2.2));
+    if (flock) this.cheerU.uFlock.value.set(flock.x, 0, flock.z, 1); else this.cheerU.uFlock.value.w = 0;
     this.joy = Math.max(0, this.joy - dt / 4);
     this.cheerU.uT.value = time; this.cheerU.uJoy.value = this.joy;
     (this.heaven.material as THREE.ShaderMaterial).uniforms.uT.value = time;

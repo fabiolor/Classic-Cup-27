@@ -178,7 +178,7 @@ export class View {
     this.sun.target.position.set(this.focus.x, 0, this.focus.z * 0.5);
     setSun(clamp((m.half - 1 + m.time / m.halfSeconds) / 2, 0, 1));
     this.sun.position.copy(this.sun.target.position).addScaledVector(light.uSun.value, 75);
-    this.stadium.update(this.time, dt);
+    this.stadium.update(this.time, dt, this.ball.position, m.birds.flock.find((b) => !b.gone));
     if (draw) this.renderer.render(this.scene, this.cam);
   }
 
@@ -186,6 +186,8 @@ export class View {
   struck(aimed: boolean) { this.fx.strike(this.match.ball.p, aimed); if (aimed) this.shake = Math.max(this.shake, 0.35); }
   /** The ball has hit a bird. */
   birdHit() { this.aviary!.burst(this.match.ball.p, this.fx); this.shake = Math.max(this.shake, 0.25); }
+  /** The referee is down. */
+  floored() { const r = this.match.referee.p; this.fx.impact(r.x, 1.1, r.z, 1.9, 0xffe14a); this.fx.kickUp(r.x, r.z, r.act.x, r.act.z, 8, 1.2); this.shake = Math.max(this.shake, 0.25); }
   bang(size: number) { const b = this.match.ball.p; this.fx.impact(b.x, b.y, b.z, size, 0xffffff); }
 
   private effects(m: Match, dt: number, real: number) {

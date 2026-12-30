@@ -1,6 +1,7 @@
 import { AIM, CIRCLE, DASH, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
 import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, solveShot, stepBall } from './ball';
 import { Birds } from './birds';
+import { Referee, rollFacing, rollSpeed } from './referee';
 import { V3, clamp, dist, hyp, lerp, rng, segDist, smooth, turnTo, v3, wrap } from './math';
 import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind, Player, Stats, noInput } from './types';
 import { home, runAI } from './ai';
@@ -47,9 +48,10 @@ export class Match {
   rand: () => number;
   halfSeconds: number;
   birds: Birds;
+  referee: Referee;
   scorer = -1;
 
-  private next: { kind: PieceKind; team: 0 | 1; x: number; z: number } | null = null;
+  next: { kind: PieceKind; team: 0 | 1; x: number; z: number } | null = null;
   private again = [0, 0]; // a dash asked for a moment too early
   private prev: [Input, Input] = [noInput(), noInput()];
   private hold: [number, number] = [-1, -1];
@@ -73,6 +75,7 @@ export class Match {
         tx: 0, tz: 0, think: 0, wx: 0, wz: 0,
       });
     }
+    this.referee = new Referee(o.seed ?? 1, this.players[6]);
     this.place('kickoff', 0, 0, 0);
   }
 
@@ -118,17 +121,20 @@ export class Match {
     this.movePlayers(dt);
     this.runActs(dt);
     this.moveBall(dt);
+    this.referee.step(this, dt);
     const empty = !this.birds.flock.length;
     const next = this.next?.kind ?? this.piece?.kind;
     this.birds.step(dt, live, this.ball.p, this.next, next === 'goalkick' || next === 'corner' || next === 'keeper');
     if (empty && this.birds.flock.length) this.emit('flock');
     if (live && !this.piece && this.owner < 0 && this.birds.strike(this.ball)) {
       this.emit('bird', { power: hyp(this.ball.v.x, this.ball.v.y, this.ball.v.z) });
-      this.shot = null; this.receiver = -1; this.meeting = null; this.struck = this.tick;
-      this.predict(); // everybody has to read the new flight
+      this.loosen();
     }
     if (live) { this.contacts(); this.rules(); }
   }
+
+  /** The ball has come off something that is not a player: everybody has to read the new flight. */
+  loosen() { this.shot = null; this.receiver = -1; this.meeting = null; this.struck = this.tick; this.predict(); }
 
   private runPhase(dt: number) {
     if (this.phase === 'play') {
@@ -660,6 +666,7 @@ export class Match {
         case 'slide': { const s = 9.6 * Math.max(0, 1 - a.t / 0.62); wx = a.x * s; wz = a.z * s; acc = 200; break; }
         case 'poke': { const s = a.t < 0.17 ? 8 : 1.5; wx = a.x * s; wz = a.z * s; acc = 90; break; }
         case 'stumble': wx = wz = 0; acc = 9; break;
+        case 'roll': { const s = rollSpeed(a.t); wx = a.x * s; wz = a.z * s; acc = 200; break; }
         case 'dive': { const go = a.t < a.contact ? DIVE_SPEED : 0; wx = 0; wz = a.x * go; acc = a.t < a.contact ? 200 : 30; break; }
         case 'cut': if (a.t < 0.2) { wx = a.x * 7.6; wz = a.z * 7.6; acc = 95; } break;
         case 'dragback': if (a.t < 0.12) { wx = wz = 0; acc = 70; } else if (a.t < 0.3) { wx = a.x * 5.5; wz = a.z * 5.5; acc = 60; } break;
@@ -691,7 +698,8 @@ export class Match {
       else if (sp > 0.8 && a.kind !== 'dragback') want = Math.atan2(p.vz, p.vx);
       else if (a.kind === 'dragback') want = Math.atan2(a.z, a.x);
       else if (this.piece?.taker !== p.id) want = this.bearing(p, b.p);
-      if (!['slide', 'poke', 'stumble', 'dive'].includes(a.kind)) p.facing = turnTo(p.facing, want, turn * dt);
+      if (a.kind === 'roll') p.facing = turnTo(p.facing, rollFacing(a.x, a.z), 16 * dt);
+      else if (!['slide', 'poke', 'stumble', 'dive'].includes(a.kind)) p.facing = turnTo(p.facing, want, turn * dt);
       p.run = turnTo(p.run, p.facing, 5 * dt);
       p.noTouch -= dt; p.touchCd -= dt; p.skillCd -= dt; p.dashCd -= dt; p.tired -= dt; p.spent -= dt; p.touchT += dt;
     }
@@ -1012,10 +1020,12 @@ export class Match {
   private foul(p: Player, q: Player) {
     this.stats[p.team].fouls++;
     this.emit('foul', { id: p.id, team: p.team }); this.emit('whistle', { power: 1 });
+    this.setAct(q, 'roll', 3, 0, p.act.x, 0, p.act.z); // healed by the restart, as tradition demands
     const d = dirOf(q.team);
+    this.referee.signal(d, 0);
     const pen = PITCH.hx - q.x * d < AREA.depth && Math.abs(q.z) < AREA.hz;
-    if (pen) this.dead('penalty', q.team, d * (PITCH.hx - AREA.spot), 0, 1.4);
-    else this.dead('freekick', q.team, clamp(q.x, -PITCH.hx + 2, PITCH.hx - 2), clamp(q.z, -PITCH.hz + 1, PITCH.hz - 1), 1.3);
+    if (pen) this.dead('penalty', q.team, d * (PITCH.hx - AREA.spot), 0, 2);
+    else this.dead('freekick', q.team, clamp(q.x, -PITCH.hx + 2, PITCH.hx - 2), clamp(q.z, -PITCH.hz + 1, PITCH.hz - 1), 1.9);
   }
 
   private keeperHolds(p: Player) {
@@ -1080,6 +1090,7 @@ export class Match {
         this.scorer = this.lastKicker >= 0 && this.players[this.lastKicker].team === atk ? this.lastKicker : -1;
         this.emit('goal', { team: atk, id: this.scorer }); this.emit('whistle', { power: 1 });
         this.dead('kickoff', def, 0, 0, 4, 'goal');
+        this.referee.signal(-end, 0);
         for (const p of this.team(atk)) if (!p.gk) this.setAct(p, 'celebrate', 3.8);
         return;
       }
@@ -1153,6 +1164,7 @@ export class Match {
     this.ball.p = v3(x, BALL.r, z); this.ball.v = v3(); this.ball.w = v3();
     this.piece = { kind, team, taker: taker.id, x, z, t: 0 };
     this.predict();
+    this.referee.relocate(this);
     this.emit('placed', { text: kind });
     if (kind === 'kickoff') this.emit('whistle', { power: 0.6 });
   }

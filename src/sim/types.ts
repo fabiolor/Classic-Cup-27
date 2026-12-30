@@ -11,7 +11,7 @@ export const noInput = (): Input => ({ mx: 0, mz: 0, sprint: false, pass: false,
 export type ActKind =
   | 'none' | 'pass' | 'shot' | 'lob' | 'header' | 'volley'
   | 'heelflick' | 'cut' | 'dragback' | 'stepover'
-  | 'dash' | 'slide' | 'poke' | 'stumble' | 'dive' | 'hold' | 'throw' | 'celebrate';
+  | 'dash' | 'slide' | 'poke' | 'stumble' | 'dive' | 'hold' | 'throw' | 'celebrate' | 'roll' | 'ko' | 'point';
 
 export interface Act { kind: ActKind; t: number; dur: number; contact: number; x: number; y: number; z: number }
 
@@ -45,7 +45,7 @@ export type PieceKind = 'kickoff' | 'kickin' | 'corner' | 'goalkick' | 'freekick
 export interface Piece { kind: PieceKind; team: 0 | 1; taker: number; x: number; z: number; t: number }
 
 export type EventKind =
-  | 'kick' | 'touch' | 'bounce' | 'post' | 'save' | 'catch' | 'goal' | 'whistle' | 'skill' | 'tackle' | 'foul' | 'out' | 'placed' | 'half' | 'end' | 'fooled' | 'shot' | 'head' | 'dash' | 'spent' | 'flock' | 'bird';
+  | 'kick' | 'touch' | 'bounce' | 'post' | 'save' | 'catch' | 'goal' | 'whistle' | 'skill' | 'tackle' | 'foul' | 'out' | 'placed' | 'half' | 'end' | 'fooled' | 'shot' | 'head' | 'dash' | 'spent' | 'flock' | 'bird' | 'ref';
 export interface GameEvent { kind: EventKind; team?: 0 | 1; id?: number; power?: number; text?: string }
 
 export interface Stats { shots: number; onTarget: number; goals: number; passes: number; passesOk: number; skills: number; steals: number; possession: number; headers: number; fouls: number; crosses: number; volleys: number }

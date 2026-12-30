@@ -1,6 +1,6 @@
 import { Ball, bounceOff } from './ball';
 import { BALL, PITCH } from './constants';
-import { clamp, hyp, lerp, rng } from './math';
+import { clamp, hyp, lerp, rng, smooth } from './math';
 
 /**
  * Now and then a flock crosses the pitch, all in one direction, with a straggler flapping to catch
@@ -15,7 +15,8 @@ export const FLOCK = {
   first: [14, 26], every: [30, 46], // seconds of play before the first one, and between two
   reach: 0.85, // wings included
   scare: 4.5, swerve: 5.5, // a high ball this close makes a bird swerve, clumsily, the wrong way: into it
-  edge: 54, // where they appear and vanish, out of sight
+  roof: 18, climb: [37, 50], // over the ends they rise above the stands, between these distances from the middle
+  from: 54, edge: 66, // where they appear and vanish, out of sight
 };
 /** The medics wait here with their stretcher, by the boards opposite the camera. */
 export const POST = { x: 0, z: -PITCH.hz - 2.6 };
@@ -49,7 +50,7 @@ export class Birds {
   launch(z: number, from = 0) {
     const d = from ? -Math.sign(from) : this.rand() < 0.5 ? 1 : -1, a = (this.rand() - 0.5) * 0.3;
     this.dir = { x: Math.cos(a) * d, z: Math.sin(a) };
-    this.at = { x: -d * FLOCK.edge, z: z - this.dir.z * FLOCK.edge }; this.age = this.warned = 0;
+    this.at = { x: -d * FLOCK.from, z: z - this.dir.z * FLOCK.from }; this.age = this.warned = 0;
     this.flock = Array.from({ length: FLOCK.size }, (_, i) => {
       const late = i === FLOCK.size - 1, row = Math.ceil(i / 2), j = () => (this.rand() - 0.5) * 0.5;
       return { x: 0, y: 9, z: 0, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0, late, effort: 0, gone: false, up: late ? 0 : (i % 4 < 2 ? 0.55 : -0.4) + j() * 0.6,
@@ -65,7 +66,7 @@ export class Birds {
       // The straggler gains a little in bursts of flapping, then runs out of puff and sinks back.
       const gain = b.late ? Math.sin(this.age * 1.5) * 1.5 : 0;
       b.effort = b.late ? 0.5 + 0.5 * Math.cos(this.age * 1.5) : 0;
-      const along = b.along + gain, y = FLOCK.height + b.up + (b.late ? -0.35 + 0.3 * Math.sin(this.age * 1.5 - 0.6) + 0.07 * Math.sin(this.age * 11) : 0.22 * Math.sin(T * 1.7));
+      const along = b.along + gain, y = FLOCK.height + b.up + (FLOCK.roof - FLOCK.height) * smooth((Math.abs(this.at.x + dx * along - dz * b.side) - FLOCK.climb[0]) / (FLOCK.climb[1] - FLOCK.climb[0])) + (b.late ? -0.35 + 0.3 * Math.sin(this.age * 1.5 - 0.6) + 0.07 * Math.sin(this.age * 11) : 0.22 * Math.sin(T * 1.7));
       const x = this.at.x + dx * along - dz * b.side + b.sx, z = this.at.z + dz * along + dx * b.side + b.sz;
       if (ball && !b.gone) {
         const ex = ball.x - x, ey = ball.y - (y + b.sy), ez = ball.z - z, d = hyp(ex, ey, ez);

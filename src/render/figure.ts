@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, hyp, lerp, smooth } from '../sim/math';
+import { ROLL } from '../sim/referee';
 import type { Player } from '../sim/types';
 import { Faces, HAIRS, HAIR_COLORS, Mood, SKINS, celMaterial, headGeo, lineMaterial } from './toon';
 
@@ -155,7 +156,7 @@ export class Figure {
   private express(p: Player, aiming: boolean, near: boolean, time: number) {
     const k = p.act.kind;
     this.mood = k === 'shot' || k === 'volley' || k === 'dive' || k === 'header' ? 'shout'
-      : k === 'stumble' ? 'pain' : k === 'none' && (p.spent > 0 || (p.tired > 0 && !near)) ? 'pant' : k === 'celebrate' ? 'happy'
+      : k === 'stumble' || k === 'roll' || k === 'ko' ? 'pain' : k === 'none' && (p.spent > 0 || (p.tired > 0 && !near)) ? 'pant' : k === 'celebrate' ? 'happy'
       : aiming || near || k === 'slide' || k === 'poke' || k === 'dash' ? 'fierce'
       : (time * 0.31 + p.id * 0.37) % 1 < 0.035 ? 'blink' : 'calm';
   }
@@ -179,6 +180,22 @@ export class Figure {
     return a.clone().addScaledVector(d, c).addScaledVector(n, h);
   }
 
+  /** Bodies on the floor: the whole figure is laid down and, when in agony, spun about its own length. */
+  private lie(a: Player['act'], t: number) {
+    if (a.kind !== 'roll' && a.kind !== 'ko') return;
+    const r = this.root;
+    let lay = smooth(t / (a.kind === 'ko' ? 0.4 : 0.18)), spin = 0;
+    if (a.kind === 'ko') lay *= 1 - smooth((t - a.dur + 1.7) / 0.3); // comes round, and sits there for a while
+    else {
+      const u = clamp(t / ROLL.time, 0, 1);
+      spin = Math.PI * 5 * (1 - (1 - u) * (1 - u)) + (u >= 1 ? Math.sin((t - ROLL.time) * 7) * 0.45 : 0); // ends on his back, rocking
+      if (a.dur > ROLL.time + 1.6) lay *= 1 - smooth((t - a.dur + 0.5) / 0.4);
+    }
+    r.rotation.z = -lay * Math.PI / 2;
+    r.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(UP, spin));
+    r.position.y += 0.2 * lay;
+  }
+
   /** `t` is the act time interpolated between simulation ticks. */
   pose(p: Player, x: number, y: number, z: number, facing: number, ball: { x: number; y: number; z: number }, t: number, dt: number, holding: boolean, aiming: boolean) {
     // Goal celebration: real hops, with a crouch between one and the next. Out of the held poses,
@@ -189,7 +206,8 @@ export class Figure {
       if (u < up) { const v = u / up; air = 4 * v * (1 - v) * 0.42; } else crouch = Math.sin(((u - up) / (1 - up)) * Math.PI);
     }
     this.root.position.set(x, y + air, z);
-    this.root.rotation.y = -facing;
+    this.root.rotation.set(0, -facing, 0);
+    this.lie(p.act, t);
     // The body glides every frame, but the drawing changes only now and then, and always on the
     // frame that matters: the start of a move and the instant the foot meets the ball.
     this.held += dt; this.owed += dt;
@@ -320,6 +338,25 @@ export class Figure {
       hip.lerp(V(0, 0.17, 0), w); chest.lerp(V(0.5, 0.2, 0), w);
       feet[0].lerp(V(-0.75, 0.2, -0.15), w); feet[1].lerp(V(-0.7, 0.42, 0.15), w);
       hands[0].lerp(V(0.85, 0.08, -0.3), w); hands[1].lerp(V(0.9, 0.1, 0.25), w);
+    } else if (k === 'roll') {
+      // Curled round the shin, which he will not let go of.
+      const w = smooth(t / 0.2) * (a.dur > ROLL.time + 1.6 ? 1 - smooth((t - a.dur + 0.5) / 0.4) : 1), j = Math.sin(t * 16) * 0.025;
+      feet[1].lerp(V(0.3 + j, 0.5, 0.1), w); feet[0].lerp(V(-0.08 + 0.12 * Math.sin(t * 9), 0.12, -0.12), w);
+      hands[0].lerp(V(0.34 + j, 0.66, 0.02), w); hands[1].lerp(V(0.34 + j, 0.62, 0.17), w);
+      chest.x += 0.2 * w; headTilt = (-0.35 + j * 6) * w;
+    } else if (k === 'ko') {
+      const fall = smooth(t / 0.3), sit = smooth((t - a.dur + 1.7) / 0.3) * (1 - smooth((t - a.dur + 0.55) / 0.5)), sway = Math.sin(t * 5) * 0.07;
+      if (t < a.dur - 1.4) {
+        // Flat on his face, arms and legs anywhere.
+        hands[0].lerp(V(0.05, 1.75, -0.5), fall); hands[1].lerp(V(0.02, 1.25, 0.62), fall);
+        feet[0].lerp(V(0, 0.08, -0.26), fall); feet[1].lerp(V(-0.12 * (1 + Math.sin(t * 13)) * (t < 1.2 ? 1 : 0), 0.1, 0.24), fall);
+      }
+      hip.lerp(V(0, 0.17, 0), sit); chest.lerp(V(0.06 + sway * 0.5, 0.66, sway), sit);
+      feet[0].lerp(V(0.72, 0.1, -0.24), sit); feet[1].lerp(V(0.72, 0.1, 0.24), sit);
+      hands[0].lerp(V(0.2, 0.98, -0.2), sit); hands[1].lerp(V(-0.3, 0.1, 0.34), sit); // one hand to the head
+    } else if (k === 'point') {
+      const w = smooth(t / 0.15) * (1 - smooth((t - a.dur + 0.2) / 0.2));
+      hands[1].lerp(V(0.62, 1.5, 0.2), w); hands[0].lerp(V(0.24, 1.6, -0.03), w); // one arm out, the whistle in the other hand
     } else if (k === 'dive') {
       const side = a.x * Math.sign(c || 1); // facing is +-x for a keeper on his line
       const u = clamp(t / Math.max(a.contact, 0.12), 0, 1);
@@ -369,7 +406,7 @@ export class Figure {
     head.position.copy(neck).addScaledVector(spine, 0.185);
     this.m.collar.position.copy(chest).addScaledVector(spine, 0.085); this.m.collar.quaternion.copy(tilt);
     head.rotation.set(0, 0, -headTilt - (chest.x - hip.x) * 0.5);
-    if (k !== 'dive' && k !== 'stumble' && k !== 'slide') head.rotation.y = clamp(-Math.atan2(b.z, b.x), -0.9, 0.9);
+    if (k !== 'dive' && k !== 'stumble' && k !== 'slide' && k !== 'roll' && k !== 'ko') head.rotation.y = clamp(-Math.atan2(b.z, b.x), -0.9, 0.9);
     const num = this.m.num;
     const back = V(-1, 0, 0).addScaledVector(spine, spine.x).normalize();
     num.position.copy(hip).lerp(chest, 0.66).addScaledVector(back, 0.18);

@@ -9,6 +9,7 @@ import type { Effects } from './fx';
 
 const BLUE = 0x3f7fe0, WING = 0x2f66c4, TAIL = 0x2a5ab0, CREAM = 0xfff3dc, BEAK = 0xffa31a;
 const MEDIC: Kit = { shirt: 0xff8a1e, shorts: 0x263257, socks: 0xffffff, trim: 0xffffff };
+const REFEREE: Kit = { shirt: 0x262a35, shorts: 0x15171d, socks: 0x15171d, trim: 0xffe14a };
 const AWAY = -60; // parts not on stage are parked under the pitch
 const HELD = 1 / 13; // drawings a second, like the players
 const BEDS = 4; // bandaged birds that can be on stage at once
@@ -32,6 +33,7 @@ export class Aviary {
   private flock: Doll[] = []; private beds: Doll[] = [];
   private stretcher = new THREE.Group();
   private medics: { p: Player; f: Figure; a: number }[];
+  private judge: Figure; private dizzy: Doll[] = [];
   private axis = 0; private lift = 0.12;
   private time = 0; private puff = 0; private spark = 0;
 
@@ -47,6 +49,8 @@ export class Aviary {
       this.group.add(f.root);
       return { p, f, a: Math.PI / 2 };
     });
+    this.judge = new Figure(m.referee.p, REFEREE, this.squad, ''); this.group.add(this.judge.root);
+    for (let i = 0; i < 3; i++) { const d = this.doll('well'); d.root.scale.setScalar(0.62); this.dizzy.push(d); }
     this.squad.build();
     this.group.add(this.squad.group);
   }
@@ -101,13 +105,28 @@ export class Aviary {
       } else {
         const w = t * 9.5 + i * 0.7;
         this.flap(d, Math.sin(w) * 0.75); d.root.position.y += Math.cos(w) * 0.05;
-        d.root.rotation.set(Math.sin(t * 1.3 + i) * 0.08, heading, 0.04);
+        d.root.rotation.set(Math.sin(t * 1.3 + i) * 0.08, heading, 0.04 + Math.atan2(b.vy, FLOCK.speed) * 0.8);
       }
       d.root.updateMatrixWorld(true);
     });
+    this.referee(m, t, back, dt);
     this.rescue(m, back, dt);
     this.patients(m, t, back, fx);
     this.squad.flush();
+  }
+
+  private referee(m: Match, t: number, back: number, dt: number) {
+    const p = m.referee.p, a = p.act, h = new THREE.Vector3();
+    this.judge.pose(p, p.x - p.vx * back, 0, p.z - p.vz * back, p.facing, m.ball.p, Math.max(0, a.t - back), dt, false, false);
+    this.judge.headAt(h);
+    // Out cold: small birds go round and round his head until he is on his feet again.
+    const on = a.kind === 'ko' && a.t > 0.5 && a.t < a.dur - 0.4;
+    this.dizzy.forEach((d, i) => {
+      const an = this.time * 4.2 + (i * Math.PI * 2) / 3;
+      if (on) { d.root.position.set(h.x + Math.cos(an) * 0.62, h.y + 0.5 + Math.sin(an * 2) * 0.05, h.z + Math.sin(an) * 0.62); d.root.rotation.set(0.25, -an - Math.PI / 2, 0); this.flap(d, Math.sin(t * 30 + i) * 0.8); }
+      else d.root.position.y = AWAY;
+      d.root.updateMatrixWorld(true);
+    });
   }
 
   private rescue(m: Match, back: number, dt: number) {

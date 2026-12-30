@@ -50,6 +50,12 @@ Ogni tanto uno stormo di dieci uccelli attraversa il campo in un'unica direzione
 portano a bordo campo. Se lo stormo è in ritardo aspetta un rinvio o un corner, quando la palla volerà alta. Un pallone
 colpisce al massimo un uccello.
 
+## Arbitro
+
+`src/sim/referee.ts`. Segue l'azione in diagonale, dietro la palla e di lato, e ogni tanto si avvicina troppo. È un
+corpo vero: la palla gli rimbalza addosso e chi corre lo urta. Un colpo forte alle spalle lo mette KO per cinque
+secondi, una scivolata lo fa rotolare dal dolore. Il gioco non si ferma. Distanze, soglie e durate sono in `REF`.
+
 ## Stile grafico
 
 I giocatori sono disegnati come un cartone animato (`src/render/toon.ts`): toni netti, pieghe sulle maglie, contorno a
@@ -57,8 +63,10 @@ china, volti dipinti in 2D. Le pose vengono tenute circa 0,075 s (`HOLD` in `src
 di un gesto e quando il piede tocca la palla.
 
 Una partita dura un pomeriggio: `setSun` in `src/render/light.ts` muove il sole dal calcio d'inizio al fischio finale e
-con lui colori, ombre e l'ombra della tribuna, calcolata per ogni pixel senza disegnare la tribuna. Il prato è dipinto
+con lui colori, ombre e l'ombra della tribuna, calcolata per ogni pixel senza disegnare la tribuna. Il pubblico segue la palla con la testa, tranne chi chiacchiera col vicino o guarda gli uccelli. Il prato è dipinto
 una sola volta all'avvio (`src/render/stadium.ts`). Se il computer non regge, `View.pace` abbassa la risoluzione.
+
+Le altre idee decise ma non ancora realizzate sono in `DA-FARE.md`.
 
 ## Meteo (deciso, da fare)
 
