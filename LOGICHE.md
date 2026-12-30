@@ -1,0 +1,120 @@
+# Logiche di gioco
+
+Come funziona la partita, regola per regola. Descrive quello che il codice fa oggi; le idee future sono in `DA-FARE.md`.
+Se cambi una regola, aggiorna anche questo file. I numeri citati stanno nei file indicati tra parentesi.
+
+## 1. La partita
+
+- 11 contro 11, 4-4-2, due tempi da 120 secondi. Campo compatto, 82 × 54 metri (`constants.ts`).
+- Si attacca sempre nella stessa direzione: la squadra 0 verso destra, anche nel secondo tempo.
+- A tempo scaduto l'azione pericolosa può finire: fino a 8 secondi in più se si sta mirando, tirando o si è vicini
+  all'area.
+- Mentre si prende la mira il tempo rallenta e il cronometro quasi si ferma.
+- Riprese veloci: rimessa laterale con i piedi, rinvio dal fondo, corner, punizione, rigore. Non c'è il fuorigioco.
+- Al calcio d'inizio ognuno resta nella propria metà campo e gli avversari fuori dal cerchio.
+
+## 2. La palla
+
+Corpo libero con gravità, resistenza dell'aria, effetto Magnus, rimbalzo e attrito (`ball.ts`). Non è mai incollata al
+piede: condurla è una serie di tocchi, e tra un tocco e l'altro chiunque può prenderla.
+
+## 3. I comandi e cosa decidono
+
+- **Passaggio.** Va al compagno nella direzione scelta. In avanti la palla è mandata dove lui *sarà*, sulla corsa verso
+  la sua zona; indietro va sui piedi (`passing.ts`). Se in quella direzione non c'è nessuno, va nello spazio.
+- **Cross e lancio.** Stesso tasto tenuto premuto più di 0,17 secondi.
+- **Tiro.** Tocco: tiro rapido. Tenuto entro 25 metri: mira da dietro, al massimo 1,5 secondi. Più si aspetta, più è
+  preciso.
+- **Al volo e di testa.** Tiro o passaggio premuti mentre la palla arriva.
+- **Dribbling.** Avanti = tacco sopra la testa, di lato = sterzata, indietro = suola, da fermo = doppio passo. Ingannano
+  solo i difensori vicini e di fronte.
+- **Contrasto in piedi** e **scivolata**: vedi il punto 5.
+- **Intercetto.** Il giocatore controllato ha una gamba più lunga degli altri e la corsa si aggiusta da sola se sta per
+  incrociare la palla.
+
+## 4. Scatto e fiato
+
+- Uno scatto dura circa 0,4 secondi e la direzione è bloccata.
+- Con la palla è un piccolo passaggio in avanti a sé stessi: chi incrocia la traiettoria la prende.
+- Dopo uno scatto il fiato è corto per circa 4,5 secondi. Un secondo scatto si può fare subito, ma poi il giocatore resta
+  piegato e lento per circa 2,8 secondi.
+
+## 5. Chi vince il duello
+
+Tutte le probabilità stanno tra il **20%** e l'**80%** (`duel` in `sheet.ts`).
+
+| Situazione | Probabilità che chi ha la palla la tenga |
+| --- | --- |
+| Contrasto in piedi arrivato sulla palla | 50% + 10% × (mio Attacco − sua Difesa) |
+| Difensore solo sulla strada, senza contrasto, con la palla lontana dal piede | 65% + 10% × (mia Tecnica − sua Difesa) |
+| Scivolata arrivata sulla palla | 0%: la palla è sempre persa |
+| Scivolata che prende il giocatore e non la palla | fallo, rigore se in area |
+
+- Il ruolo sposta il risultato di pochi punti: un attaccante tiene meglio palla, un terzino la ruba meglio (`attrs.ts`).
+- Il difensore superato resta sbilanciato per circa 0,4 secondi.
+- Se la palla è stata allungata con uno scatto, un contrasto che la raggiunge la porta sempre via.
+- Il dado si tira solo se il difensore arriva davvero sulla palla: chi lo evita passa sempre.
+- Una finta riesce più spesso se Tecnica supera la Difesa di chi la subisce: circa 16% in più, in proporzione, per punto.
+
+## 6. Coppa del Caso: le squadre
+
+- 15 punti a squadra, da 0 a 5 per caratteristica. Tutte le combinazioni sono ugualmente probabili.
+- L'avversario si vede prima. I propri dadi si ritirano al massimo tre volte e vale sempre l'ultimo lancio.
+- Una squadra con tutti 3 gioca con i valori di base dei suoi giocatori.
+
+| Caratteristica | Su cosa agisce |
+| --- | --- |
+| **Attacco** | tenere palla nel contrasto; precisione e potenza del tiro; quanto spesso gli attaccanti si inseriscono |
+| **Difesa** | vincere i contrasti; non abboccare alle finte; velocità del tuffo del portiere |
+| **Velocità** | corsa; durata dello scatto; recupero del fiato |
+| **Teamwork** | errore nei passaggi rasoterra (solo sotto il 3: da 3 in su vanno dove devono); prontezza dei compagni a smarcarsi e a coprire |
+| **Tecnica** | riuscita delle finte; superare chi è solo sulla strada; corsa con la palla; controllo e tocchi più corti |
+
+Pesi (`WORTH` in `sheet.ts`, per ogni punto di distanza dal 3, prima della correzione qui sotto):
+
+| Peso | Valore | Significato |
+| --- | --- | --- |
+| `shot` | 8,5% | precisione del tiro, e in parte potenza |
+| `runs` | +4% | probabilità di un inserimento |
+| `dive` | 4,5% | velocità del tuffo |
+| `speed`, `burst`, `wind` | 1,5%, 6%, 8% | corsa, durata dello scatto, fiato |
+| `stray` | 0,035 rad | errore di direzione dei passaggi |
+| `react` | 8,5% | tempo di reazione dei compagni |
+| `feint`, `carry`, `touch` | 16%, 2,8%, 12% | finte, corsa con la palla, controllo |
+
+**Perché sopra e sotto il 3 non pesano uguale.** Migliorare ciò che va già bene rende meno di quanto costi peggiorarlo.
+Senza correzione le squadre sbilanciate perdevano più spesso di quelle equilibrate. `GAIN` e `LOSS` alzano il valore dei
+punti sopra il 3 e abbassano quello dei punti sotto. I duelli del punto 5 usano sempre i punti veri, senza correzione.
+
+## 7. I compagni e il computer
+
+- In attacco ogni giocatore avanza verso la sua zona e cerca una linea di passaggio libera (`ai.ts`).
+- In difesa uno va sulla palla, uno copre, gli altri marcano a zona stringendo vicino alla porta.
+- Quando la palla è del giocatore umano, il computer gli lascia un attimo di respiro prima di contrastarlo.
+- Il livello di difficoltà cambia solo il computer: riflessi, corsa, errori di tiro e passaggio, aggressività, portiere
+  (`LEVELS` in `types.ts`). Si somma alle caratteristiche della squadra.
+- **Il computer non adatta il gioco alle proprie caratteristiche:** con 0 in Attacco gioca come con 5.
+
+## 8. Arbitro e uccellini
+
+- **Arbitro** (`referee.ts`). Corre in diagonale dietro l'azione. Non va mai verso la palla: entro 3,6 metri indietreggia.
+  La palla gli rimbalza addosso. Colpo forte alle spalle: KO per 5 secondi. Scivolata: rotola dal dolore. Il gioco non si
+  ferma. Anche da KO i falli vengono fischiati.
+- **Stormo** (`birds.ts`). Dieci uccelli ogni 30-46 secondi. Solo una palla sopra i 2,4 metri può colpirne uno, al massimo
+  uno per tiro: la palla rallenta e devia.
+
+## 9. Bilanciare con un essere umano
+
+Conta solo questo: il computer contro il computer serve a trovare gli errori grossi, non a decidere.
+
+1. **Prova rapida.** `npm run balance -- 1200 human` fa giocare un principiante simulato contro il computer e dice quanti
+   gol di differenza vale ogni punto, in mano al giocatore e in mano al computer. Obiettivo: valori simili tra loro.
+2. **Limite della prova.** Il principiante simulato non mira, usa poco le finte e scatta a caso. Quindi **sottovaluta
+   Tecnica e Velocità**, che in mano a una persona possono valere di più.
+3. **Prova vera.** Il risultato di una singola partita oscilla di circa 1,7 gol per puro caso. Dieci partite non
+   dimostrano nulla sul risultato. Servono invece a sentire se una caratteristica *si nota*: gioca con 5 e con 0 nella
+   stessa voce e guarda se cambia qualcosa.
+
+### Ultime misure
+
+In corso.

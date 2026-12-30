@@ -11,6 +11,9 @@ npm run simulate   # partite CPU contro CPU senza grafica, con statistiche medie
 npm run build      # un solo file: dist/index.html
 ```
 
+Tutte le regole di gioco sono in `LOGICHE.md`; le istruzioni per chi lavora sul codice in `AGENTS.md`.
+
+`npm run balance -- 1200 human` misura quanto vale ogni caratteristica delle squadre.
 `npm run simulate -- 40 2` gioca 40 partite a livello Difficile (0 Facile, 1 Normale, 2 Difficile).
 
 ## Comandi
@@ -48,17 +51,7 @@ Prima della partita i dadi assegnano 15 punti a ogni squadra, da 0 a 5 per carat
 le combinazioni sono ugualmente probabili. L'avversario si vede subito; i propri dadi si possono ritirare tre volte e
 vale sempre l'ultimo lancio.
 
-| Caratteristica | Effetto |
-| --- | --- |
-| Attacco | tenere palla quando un difensore la contrasta, precisione e potenza del tiro, inserimenti |
-| Difesa | vincere i contrasti, non abboccare alle finte, tuffo del portiere |
-| Velocità | corsa, durata dello scatto, recupero del fiato |
-| Teamwork | precisione dei passaggi, compagni più svelti a smarcarsi e coprire |
-| Tecnica | finte, superare chi è solo sulla strada, corsa palla al piede, controllo |
-
-Un contrasto in piedi riesce all'attaccante con probabilità `50% + 10% × (attacco − difesa)`, tra 20% e 80%, con pochi
-punti in più o in meno secondo il ruolo. La scivolata non tira dadi: se prende la palla la porta via. Una squadra con
-tutti 3 gioca esattamente con i valori di base. `WORTH` dice quanto vale ogni punto; la taratura è in corso.
+Cosa cambia ogni caratteristica, le probabilità dei contrasti e i pesi sono in `LOGICHE.md`.
 
 ## Uccellini
 
