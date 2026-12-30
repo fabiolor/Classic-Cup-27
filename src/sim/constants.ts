@@ -42,6 +42,9 @@ export const CIRCLE = 7.5; // radius of the centre circle
 export const LOB_HOLD = 0.17; // seconds: a shorter press on pass is a ground pass, a longer one a cross
 
 export const AIM = {
+  // The reticle stops just inside the frame: the stick is usually still held from the run-up.
+  side: 3.3,
+  top: 2.15,
   hold: 0.12, // seconds of button hold before the shot camera kicks in
   max: 1.5, // real seconds available to aim
   timescale: 0.26,

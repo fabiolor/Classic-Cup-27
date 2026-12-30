@@ -296,8 +296,8 @@ export class Match {
     const real = dt / AIM.timescale;
     a.t += real;
     // The camera now looks at the goal: screen right is +z when attacking +x.
-    a.z = clamp(a.z + mx * d * 6 * real, -4.6, 4.6);
-    a.y = clamp(a.y - mz * 3.4 * real, 0.15, 3.1);
+    a.z = clamp(a.z + mx * d * 6 * real, -AIM.side, AIM.side);
+    a.y = clamp(a.y - mz * 3.4 * real, 0.15, AIM.top);
     a.blur = lerp(AIM.blurStart, AIM.blurEnd, smooth(a.t / 1.15)) * clamp(this.goalDist(p, p.team) / 15, 0.6, 1.5);
     a.curl = clamp(a.curl + ((inp.lob ? 1 : 0) - (inp.pass ? 1 : 0)) * 4 * real, -1, 1);
     p.wx = d * 2.2; p.wz = 0;
@@ -385,6 +385,12 @@ export class Match {
       const ang = Math.min(Math.abs(wrap(this.bearing(p, lead) - dir)), Math.abs(wrap(this.bearing(p, q) - dir)));
       if (ang > cone || D < near || D > far) continue;
       let s = ang * 1.5 + Math.abs(D - (long ? 24 : 12)) * 0.022 + (q.gk ? 0.8 : 0);
+      // Somebody of ours standing on the way is the one being pointed at.
+      if (!long) for (const o of this.players) {
+        if (o.team !== p.team || o === p || o === q) continue;
+        const g = segDist(o, p, lead);
+        if (g.t > 0.15 && g.t < 0.85 && g.d < 1.1) { s += 0.35; break; }
+      }
       // A pass that would be cut out loses to one that arrives, unless clearly pointed at.
       if (!long) s += clamp(0.35 - this.plan(p, q).safe, 0, 0.8) * 0.9;
       if (s < bs) { bs = s; best = q; }
@@ -440,6 +446,8 @@ export class Match {
     const b = this.ball.p;
     return margin(this.players, b, { x: b.x + dx * 6, z: b.z + dz * 6 }, 0.65, p.team, true);
   }
+  /** False during the moment of peace the human gets after receiving the ball. */
+  settled(own: Player) { return !this.human[own.team] || (this.tick - this.taken) * DT > this.level.grace; }
   /** The carrier has knocked the ball on and is still running after it. */
   away(p: Player) { return p.loose && this.owner === p.id; }
 
@@ -875,7 +883,10 @@ export class Match {
       }
       if (own) {
         // Steal on proximity only if the carrier has let the ball run.
-        if (own.team !== p.team && p.fooled <= 0 && b.p.y < 0.7 && d < 0.5 && dist(own, b.p) > d + 0.3) { own.noTouch = 0.4; this.take(p); this.emit('tackle', { id: p.id }); return; }
+        if (own.team !== p.team && this.settled(own) && p.fooled <= 0 && b.p.y < 0.7 && d < 0.5 && dist(own, b.p) > d + 0.3) {
+          // Merely being in the way is not a tackle: the carrier may well get through.
+          if (this.rand() < burstChance(own.attr, p.attr)) { p.fooled = 0.4; this.emit('fooled', { id: p.id }); continue; }
+          own.noTouch = 0.4; this.take(p); this.emit('tackle', { id: p.id }); return; }
         continue;
       }
       const mine = this.receiver === p.id;
@@ -897,6 +908,8 @@ export class Match {
         this.emit('touch', { power: 7 });
         return;
       }
+      // A pass meant for somebody further on: he steps over it rather than getting in the way.
+      if (!mine && this.receiver >= 0 && this.lastTouch === p.team) continue;
       if (d < PLAYER.r + BALL.r * 0.6 && b.p.y < PLAYER.height + p.y && !mine) {
         const l = d || 1;
         if (bounceOff(b, (b.p.x - p.x) / l, 0.15, (b.p.z - p.z) / l, 0.35, 0.8)) {

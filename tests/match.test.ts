@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DT, PITCH, TEAM } from '../src/sim/constants';
 import { dist, hyp, v3 } from '../src/sim/math';
 import { Match } from '../src/sim/match';
-import { Input, noInput } from '../src/sim/types';
+import { Input, noInput, LEVELS } from '../src/sim/types';
 
 /** Open play with player 3 on the ball and everybody else parked far away. */
 function setup(x = 0, z = 0, seed = 7) {
@@ -237,6 +237,25 @@ describe('kick-off', () => {
       }
     });
     expect(taken).toBe(true);
+  });
+});
+
+describe('building from the back', () => {
+  const kickoff = (dir: Partial<Input>, seed: number) => {
+    const m = new Match({ human: [true, false], seed, level: LEVELS[0] });
+    let first = -1, got = 0, kept = 0;
+    steps(m, 0.5 + seed * 0.05, dir); steps(m, 0.07, { ...dir, pass: true }); steps(m, 0.06, dir);
+    steps(m, 4, { mx: 1 }, () => {
+      if (m.owner < 0 || (first >= TEAM)) return;
+      if (first < 0) { first = m.owner; got = m.tick; }
+      if (m.owner < TEAM) kept = (m.tick - got) * DT; else first = 99;
+    });
+    return { first, kept };
+  };
+  for (const [name, dir] of [['back', { mx: -1 }], ['back and down', { mx: -0.7, mz: 0.7 }], ['back and up', { mx: -0.7, mz: -0.7 }]] as const) it(`kick-off passed ${name} is received and kept for a while`, () => {
+    let ok = 0;
+    for (let seed = 1; seed <= 12; seed++) { const r = kickoff(dir, seed); if (r.kept > 1.3) ok++; }
+    expect(ok).toBeGreaterThanOrEqual(11);
   });
 });
 

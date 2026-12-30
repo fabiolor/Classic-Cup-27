@@ -289,7 +289,7 @@ function press(m: Match, p: Player, own: Player, g: { x: number; z: number }) {
     p.tx = b.x + own.vx * lead + ((g.x - b.x) / L) * off;
     p.tz = b.z + own.vz * lead + ((g.z - b.z) / L) * off;
     const exposed = dist(own, b) > 0.75;
-    const settled = !m.human[own.team] || (m.tick - m.taken) * DT > m.level.grace;
+    const settled = m.settled(own);
     if (settled && D < 1.5 && m.rand() < m.level.tackle * (exposed ? 0.6 : 0.09) * (m.human[own.team] ? m.level.press : 1)) { m.startTackle(p, 'poke', m.bearing(p, b)); return; }
     if (settled && D > 1.3 && D < 2.6 && !goalSide && m.rand() < 0.1 * m.level.tackle) {
       m.startTackle(p, 'slide', Math.atan2(b.z + own.vz * 0.25 - p.z, b.x + own.vx * 0.25 - p.x));

@@ -72,7 +72,7 @@ function events() {
   for (const e of match.events) {
     if (state === 'play') sound.play(e);
     if (e.kind === 'placed') view.cut();
-    if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); controls.muteHeld(); }
+    if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); }
     if (e.kind === 'goal') view.goal();
     if (e.kind === 'post') view.hitPost();
     if (state !== 'play') continue;
@@ -140,7 +140,7 @@ function advance(dt: number, draw = true) {
       view.snapshot();
       const aiming = !!match.aim;
       match.step([match.human[0] ? input : null, null]);
-      if (!aiming && match.aim) { controls.muteHeld(); input.mx = input.mz = 0; acc *= AIM.timescale; }
+      if (!aiming && match.aim) { controls.muteCurl(); acc *= AIM.timescale; }
       events();
     }
     if (match.phase === 'end') {
