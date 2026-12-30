@@ -38,7 +38,7 @@ palla è in arrivo diventano colpo al volo o di testa.
 
 - `src/sim`: simulazione a passo fisso (120 Hz), riproducibile dal seme, senza DOM né Three.js.
   `ball.ts` fisica della palla, `match.ts` regole e azioni, `ai.ts` IA, `constants.ts` valori da tarare.
-- `src/render`: `view.ts` scena e camere, `figure.ts` giocatori procedurali con IK, `stadium.ts` stadio.
+- `src/render`: `view.ts` scena e camere, `figure.ts` giocatori procedurali con IK, `stadium.ts` stadio, `ground.ts` campo e meteo.
 - `src/controls.ts`, `src/audio.ts`, `src/main.ts`: input, suoni sintetizzati, ciclo di gioco e HUD.
 
 ## Parametri dei giocatori
@@ -65,7 +65,8 @@ colpisce al massimo un uccello.
 ## Arbitro
 
 `src/sim/referee.ts`. Segue l'azione in diagonale, dietro la palla e di lato, e ogni tanto si avvicina, ma resta
-sempre a qualche metro dalla palla e indietreggia se gli viene incontro. È un corpo vero: la palla gli rimbalza addosso e chi corre lo urta. Un colpo forte alle spalle lo mette KO per cinque
+sempre a qualche metro dalla palla e indietreggia se gli viene incontro. Ne esistono tre, uno a partita: normale,
+superallenato e grasso (`REFS`; tabella in `LOGICHE.md`). È un corpo vero: la palla gli rimbalza addosso e chi corre lo urta. Un colpo forte alle spalle lo mette KO per cinque
 secondi, una scivolata lo fa rotolare dal dolore. Il gioco non si ferma. Distanze, soglie e durate sono in `REF`.
 
 ## Stile grafico
@@ -80,14 +81,13 @@ una sola volta all'avvio (`src/render/stadium.ts`). Se il computer non regge, `V
 
 Le altre idee decise ma non ancora realizzate sono in `DA-FARE.md`.
 
-## Meteo (deciso, da fare)
+## Meteo
 
-Riferimento visivo in `mockup/`. Al massimo un cambio di meteo a partita, annunciato; la neve è una partita a sé.
-Il meteo agisce sulla palla e non sulla corsa: i giocatori hanno i tacchetti.
+Sole, pioggia con pozze, fango, ghiaccio, neve con pallone arancione. Regole e numeri in `LOGICHE.md`.
 
-| Terreno | Palla |
-| --- | --- |
-| Pozze | si ferma |
-| Neve | si ferma, palla arancione |
-| Fango | rallenta di più che sull'erba |
-| Ghiaccio | non si ferma mai |
+- `src/sim/weather.ts`: sorteggio, momento del cambio, mappa del terreno e attrito della palla in ogni punto.
+- `src/render/ground.ts`: aspetto del campo sulla stessa mappa, riflessi, impronte, pioggia e neve. Con acqua o ghiaccio
+  la scena viene disegnata due volte, la seconda dal basso, per avere riflessi veri.
+- `src/render/light.ts`: colori del cielo coperto. In `mockup/` ci sono le immagini da cui si è partiti.
+
+In *Prova squadre* si possono scegliere a mano arbitro e meteo.

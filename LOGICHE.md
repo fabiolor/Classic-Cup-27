@@ -100,13 +100,56 @@ punti sopra il 3 e abbassano quello dei punti sotto. I duelli del punto 5 usano 
 
 ## 8. Arbitro e uccellini
 
-- **Arbitro** (`referee.ts`). Corre in diagonale dietro l'azione. Non va mai verso la palla: entro 3,6 metri indietreggia.
-  La palla gli rimbalza addosso. Colpo forte alle spalle: KO per 5 secondi. Scivolata: rotola dal dolore. Il gioco non si
-  ferma. Anche da KO i falli vengono fischiati.
-- **Stormo** (`birds.ts`). Dieci uccelli ogni 30-46 secondi. Solo una palla sopra i 2,4 metri può colpirne uno, al massimo
-  uno per tiro: la palla rallenta e devia.
+- **Arbitro** (`referee.ts`). Non va mai verso la palla: se gli arriva vicino indietreggia. La palla gli rimbalza addosso.
+  Colpo forte alle spalle: KO per 5 secondi. Scivolata: rotola dal dolore. Il gioco non si ferma. Anche da KO i falli
+  vengono fischiati.
+- **Tre arbitri** (`REFS`), uno a partita, estratto con uguale probabilità e annunciato al calcio d'inizio:
 
-## 9. Bilanciare con un essere umano
+| | Normale | Superallenato | Grasso |
+| --- | --- | --- | --- |
+| Corsa massima | 8,4 m/s | 10,2 m/s: più di un giocatore senza scatto (7,3) | 5,2 m/s |
+| Dove sta | dietro l'azione, di lato | come il normale, più preciso | in mezzo al campo, davanti alla palla |
+| Schiva i palloni che vede arrivare | metà delle volte | quasi sempre | mai |
+| Corpo | come un giocatore | come un giocatore | quasi il doppio |
+| Fiato | non si stanca | non si stanca | ogni 4,5 secondi di corsa si piega per 2,2 |
+| Chi gli corre addosso | lo atterra | lo atterra | gli rimbalza sulla pancia e perde la corsa |
+| Contatti a partita (240 partite) | 0,9 | 0,7 | 5,7 |
+
+  La media gol non cambia in modo rilevante: 3,8, 3,6 e 3,5 (±0,12).
+- **Stormo** (`birds.ts`). Dieci uccelli ogni 30-46 secondi. Solo una palla sopra i 2,4 metri può colpirne uno, al massimo
+  uno per tiro: la palla rallenta e devia. Volano solo quando non piove e non nevica.
+
+## 9. Meteo
+
+Il meteo agisce sulla palla e mai sulla corsa: i giocatori hanno i tacchetti (`weather.ts`). C'è al massimo un cambio a
+partita, tra il 25% e il 60% del tempo, annunciato. Il cielo cambia in 5 secondi, il terreno in 20.
+
+| Partita | Frequenza (`PLANS`) |
+| --- | --- |
+| Sole | 40% |
+| Sole, poi pioggia | 15% |
+| Pioggia | 5% |
+| Pioggia, poi fango | 15% |
+| Pioggia, poi ghiaccio | 10% |
+| Neve, con pallone arancione | 15% |
+
+| Terreno (`GROUNDS`) | Quanto copre | Palla che rotola | Rimbalzo |
+| --- | --- | --- | --- |
+| Erba asciutta | | rallenta di 0,95 m/s al secondo | normale |
+| Erba bagnata | tutto, con la pioggia | 0,7: più veloce | poco più basso |
+| Pozza | 10% | **si ferma** in un paio di metri | quasi nullo |
+| Fango | 40%, di più a centrocampo e davanti alle porte | 3,4 | basso |
+| Neve | tutto | 3,6: **si ferma** presto | basso |
+| Ghiaccio | 60% | **la frena solo l'aria** | normale |
+
+- La mappa di pozze, fango e ghiaccio è diversa in ogni partita ed è la stessa per fisica e grafica: la palla si ferma
+  dove si vede l'acqua. Il dischetto di centrocampo resta asciutto.
+- Chi passa conosce il terreno: sulla neve e nel fango il passaggio rasoterra parte più forte. Una pozza sulla strada
+  vale come un avversario: il computer la evita e l'anello del compagno diventa arancione. Il lancio la scavalca.
+- Gol a partita, computer contro computer, 200 partite per tipo (±0,12): sole 3,8; sole e pioggia 3,4; pioggia 3,3;
+  fango 3,8; ghiaccio 3,6; neve 3,5. Con la pioggia riesce il 66% dei passaggi invece del 74%.
+
+## 10. Bilanciare con un essere umano
 
 Conta solo questo: il computer contro il computer serve a trovare gli errori grossi, non a decidere.
 

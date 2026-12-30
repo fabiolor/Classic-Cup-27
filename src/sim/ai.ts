@@ -335,7 +335,7 @@ function keeperAI(m: Match, p: Player) {
     if (p.tx > 0.15 + 0.05 * weak) {
       const c = cloneBall(b);
       let t = 0;
-      for (; t < 1.6 && (c.p.x - p.x) * d > 0; t += DT) stepBall(c, DT);
+      for (; t < 1.6 && (c.p.x - p.x) * d > 0; t += DT) stepBall(c, DT, m.weather.surface(c.p.x, c.p.z));
       if (t < 1.6 && Math.abs(c.p.z) < GOAL.hz + 0.9 && c.p.y < GOAL.h + 0.7) {
         const dz = c.p.z - p.z, reach = Math.min(0.9, Math.abs(dz)), travel = Math.max(0, Math.abs(dz) - 0.9) / (DIVE_SPEED * (1 + WORTH.dive * m.over(p, 'defence')));
         if (t < travel + 0.16) {

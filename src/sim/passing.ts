@@ -9,12 +9,12 @@ const sign = (team: 0 | 1) => (team === 0 ? 1 : -1);
  * Launch speed for a rolling pass that covers L metres and still arrives with pace.
  * Closed form of dv/ds = -(roll + drag v^2) / v, i.e. the same grass the ball will meet.
  */
-export function passSpeed(L: number, extra = 0) {
-  const arrive = arrival(L) + extra, r = BALL.roll / BALL.drag;
+export function passSpeed(L: number, extra = 0, roll = BALL.roll) {
+  const arrive = arrival(L) + extra, r = roll / BALL.drag;
   return Math.min(Math.sqrt((arrive * arrive + r) * Math.exp(2 * BALL.drag * L) - r), 25);
 }
 const arrival = (L: number) => 7.5 + Math.min(L, 30) * 0.08;
-export const passTime = (L: number, extra = 0) => L / ((passSpeed(L, extra) + arrival(L) + extra) / 2);
+export const passTime = (L: number, extra = 0, roll = BALL.roll) => L / ((passSpeed(L, extra, roll) + arrival(L) + extra) / 2);
 
 /** Smallest margin between a pass lane and any opponent able to step into it. */
 export function laneClear(players: Player[], from: XZ, to: XZ, team: 0 | 1): number {
@@ -64,14 +64,17 @@ export function margin(players: Player[], a: XZ, b: XZ, T: number, team: 0 | 1, 
 }
 const READ = 0.34; // an opponent's reaction time
 
-export interface PassPlan { x: number; z: number; time: number; safe: number; run: boolean; extra: number }
+export interface PassPlan { x: number; z: number; time: number; safe: number; run: boolean; extra: number; roll: number }
+/** Average grip of the ground between two points, and metres of standing water to cross. */
+export type Lane = (ax: number, az: number, bx: number, bz: number) => { roll: number; water: number };
+const DRY: Lane = () => ({ roll: BALL.roll, water: 0 });
 
 /**
  * Where to send the ball. Backwards it goes to feet. Forwards it goes where the team-mate will be:
  * the ball and his run towards his attacking zone meet at the same moment. Longer runs are
  * preferred, as long as no opponent gets to the ball first.
  */
-export function planPass(players: Player[], from: XZ, mate: Player, flight?: (L: number) => number): PassPlan {
+export function planPass(players: Player[], from: XZ, mate: Player, flight?: (L: number) => number, lane: Lane = DRY): PassPlan {
   const d = sign(mate.team), L0 = dist(from, mate) || 1, ground = !flight;
   const keep = (x: number, z: number) => ({ x: clamp(x, -PITCH.hx + 1.5, PITCH.hx - 2.5), z: clamp(z, -PITCH.hz + 1.5, PITCH.hz - 1.5) });
   const forward = ((mate.x - from.x) * d) / L0;
@@ -80,10 +83,11 @@ export function planPass(players: Player[], from: XZ, mate: Player, flight?: (L:
   const late = clamp((RUN - along) / PLAYER.accel, 0, 0.4) * 0.6; // time lost getting up to speed
   // A ball chasing a runner needs more pace than one played across him.
   const chase = Math.max(0, ((mate.x - from.x) * u.x + (mate.z - from.z) * u.z) / L0);
+  const { roll } = lane(from.x, from.z, mate.x, mate.z);
   let best: PassPlan | null = null, bs = -1e9;
   const shares = forward < -0.2 || mate.gk ? [0] : [1, 0.75, 0.5, 0.3, 0];
   for (const firm of ground ? [0, 3.5] : [0]) for (const share of shares) {
-    const extra = share * chase * 3.5 + firm, travel = flight ?? ((L: number) => passTime(L, extra));
+    const extra = share * chase * 3.5 + firm, travel = flight ?? ((L: number) => passTime(L, extra, roll));
     let T = travel(L0), at = keep(mate.x, mate.z);
     for (let i = 0; i < 4; i++) {
       if (share) {
@@ -95,10 +99,11 @@ export function planPass(players: Player[], from: XZ, mate: Player, flight?: (L:
       }
       T = travel(dist(from, at));
     }
-    const safe = margin(players, from, at, T, mate.team, ground);
+    // A puddle on the way swallows the ball: as good as an opponent standing there.
+    const safe = margin(players, from, at, T, mate.team, ground) - (ground ? Math.min(lane(from.x, from.z, at.x, at.z).water, 2) * 0.6 : 0);
     // The long run is worth it only when it is on; a tight lane calls for the least bad ball, hit harder.
     const s = clamp(safe, -1.5, 0.35) * 3 + share * (safe > 0.15 ? 0.8 : 0.2) - firm * 0.05;
-    if (s > bs) { bs = s; best = { ...at, time: T, safe, run: share > 0, extra }; }
+    if (s > bs) { bs = s; best = { ...at, time: T, safe, run: share > 0, extra, roll }; }
   }
   return best!;
 }

@@ -1,6 +1,8 @@
 import { AIM, DT, PITCH } from './sim/constants';
 import { Match, MatchOptions } from './sim/match';
 import { LEVELS } from './sim/types';
+import type { RefKind } from './sim/referee';
+import type { Plan } from './sim/weather';
 import { REROLLS, STATS, Sheet, TOP, draw, duel, even } from './sim/sheet';
 import { NAMES, list, web } from './sheets';
 import * as log from './log';
@@ -24,7 +26,7 @@ function demo() {
 
 const COLOURS = ['#2f86ff', '#ff4455'];
 let sheets: [Sheet, Sheet] = [draw(Math.random), draw(Math.random)], left = REROLLS, solo = true;
-let choice: Pick<MatchOptions, 'referee'> = {}; // what is set by hand in the trial instead of being drawn
+let choice: Pick<MatchOptions, 'referee' | 'weather'> = {}; // what is set by hand in the trial instead of being drawn
 let changed = false; // this match had its characteristics altered during play
 let trial = false; // characteristics set by hand instead of drawn, to feel what each one does
 let rolling: { t: number; sides: number[] } | null = null;
@@ -67,7 +69,28 @@ function tryOut() {
   } catch { /* start from 3s */ }
   $('menu').hidden = true; $('draw').hidden = false; stage(); tuned(); labels(); $('kick').focus();
 }
-const stage = () => { $('draw').classList.toggle('trial', trial || state === 'tune'); $('dt').textContent = state === 'tune' ? 'Cambio al volo' : trial ? 'Prova squadre' : 'Coppa del Caso'; };
+/** Referee and weather are drawn too, unless set by hand in the trial. */
+const JUDGES: Record<RefKind, [string, string]> = {
+  normal: ['Ennio Regolini', 'nella norma'], fit: ['Furio Scattini', 'superallenato, corre più di voi'], fat: ['Gino Trippa', 'sempre stanco, sempre in mezzo'],
+};
+const SKIES: Record<Plan, [string, string]> = { // before kick-off, and when it changes
+  sun: ['Sole', ''], 'sun-rain': ['Sole, ma arrivano nuvole', 'Piove!'], rain: ['Pioggia: occhio alle pozze', ''],
+  'rain-mud': ['Pioggia, poi schiarite', 'Smette di piovere: ora è fango!'], 'rain-ice': ['Pioggia e molto freddo', 'Gela tutto!'], snow: ['Neve, pallone arancione', ''],
+};
+const SKY: Record<Plan, string> = { sun: 'Sole', 'sun-rain': 'Da sole a pioggia', rain: 'Pioggia', 'rain-mud': 'Da pioggia a fango', 'rain-ice': 'Da pioggia a ghiaccio', snow: 'Neve' };
+const option = (v: string, t: string, on: boolean) => `<option value="${v}"${on ? ' selected' : ''}>${t}</option>`;
+function choosers() {
+  $('pick').innerHTML = `<label>Arbitro <select id="pr">${option('', 'A caso', !choice.referee)}${(Object.keys(JUDGES) as RefKind[]).map((k) => option(k, `${JUDGES[k][0]}, ${JUDGES[k][1].split(',')[0]}`, choice.referee === k)).join('')}</select></label>
+    <label>Meteo <select id="pw">${option('', 'A caso', !choice.weather)}${(Object.keys(SKIES) as Plan[]).map((k) => option(k, SKY[k], choice.weather === k)).join('')}</select></label>`;
+}
+$('pick').onchange = () => { choice = { referee: ($<HTMLSelectElement>('pr').value || undefined) as RefKind | undefined, weather: ($<HTMLSelectElement>('pw').value || undefined) as Plan | undefined }; $('kick').focus(); };
+let introT = 0;
+function intro() {
+  const [name, how] = JUDGES[match.referee.kind];
+  $('intro').innerHTML = `<b>${SKIES[match.weather.plan][0]}</b><span>Arbitra ${name}: ${how}</span>`; $('intro').hidden = false;
+  clearTimeout(introT); introT = window.setTimeout(() => { $('intro').hidden = true; }, 6000);
+}
+const stage = () => { $('draw').classList.toggle('trial', trial || state === 'tune'); $('pick').hidden = !trial || state === 'tune'; if (!$('pick').hidden) choosers(); $('dt').textContent = state === 'tune' ? 'Cambio al volo' : trial ? 'Prova squadre' : 'Coppa del Caso'; };
 /** Opponents are on the table from the start: whether to throw again is a choice, not a blind bet. */
 function table(human: boolean) {
   sound.start();
@@ -108,11 +131,11 @@ $('kick').onclick = () => { if (state === 'tune') tuning(); else if (state === '
 
 function start(human: boolean) {
   sound.start(); controls.swallow(); $('draw').hidden = true;
-  match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff, sheets, ...choice });
+  match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff, sheets, ...(trial ? choice : {}) });
   view.setMatch(match);
   state = 'play'; acc = 0; changed = false;
   $('menu').hidden = true; $('score').hidden = $('radar').hidden = false; $('hint').hidden = !human;
-  ($('go') as HTMLButtonElement).blur();
+  ($('go') as HTMLButtonElement).blur(); intro();
 }
 
 function menu(title: string, sub: string, resume = false) {
@@ -120,7 +143,7 @@ function menu(title: string, sub: string, resume = false) {
   $('go').textContent = resume ? 'Riprendi' : 'Gioca';
   $('watch').textContent = resume ? 'Abbandona la partita' : 'Guarda CPU contro CPU';
   $('extra').hidden = resume;
-  $('menu').hidden = false; $('hint').hidden = true; $('timer').hidden = true;
+  $('menu').hidden = false; $('intro').hidden = $('hint').hidden = true; $('timer').hidden = true;
   $('go').focus();
 }
 const HOME = ['Coppa del Caso', 'Le squadre le decidono i dadi. Attacchi sempre verso destra.'] as const;
@@ -140,7 +163,7 @@ function book() {
   $('lbody').innerHTML = n ? `<h2>Differenza reti media secondo le tue caratteristiche</h2><p>Tra parentesi le partite. Sotto le 30 per casella è ancora in gran parte caso.</p>
     <div class="wide"><table><tr><th></th><th>Da 0 a 2</th><th>3</th><th>Da 4 a 5</th></tr>${STATS.map((k, i) => `<tr><td>${NAMES[k]}</td>${cell(i, 0, 2)}${cell(i, 3, 3)}${cell(i, 4, 5)}</tr>`).join('')}</table></div>
     <h2>Ultime partite</h2><p>Caratteristiche in ordine: ${STATS.map((k) => NAMES[k].toLowerCase()).join(', ')}.</p>
-    <div class="wide"><table><tr><th>Quando</th><th>Risultato</th><th>Tu</th><th>Avversario</th><th>Tiri</th><th>Possesso</th><th>Livello</th></tr>${v.slice(-30).reverse().map((e) => `<tr><td>${esc(e.at)}</td><td>${esc(e.score.join(' - '))}</td><td>${esc(e.mine.join(' '))}</td><td>${esc(e.theirs.join(' '))}</td><td>${esc(e.shots.join(' a '))}</td><td>${esc(e.possession)}%</td><td>${esc(e.level)}${e.trial ? ', prova' : ''}${e.changed ? ', cambiate in corsa' : ''}</td></tr>`).join('')}</table></div>` : '';
+    <div class="wide"><table><tr><th>Quando</th><th>Risultato</th><th>Tu</th><th>Avversario</th><th>Tiri</th><th>Possesso</th><th>Livello</th><th>Meteo</th></tr>${v.slice(-30).reverse().map((e) => `<tr><td>${esc(e.at)}</td><td>${esc(e.score.join(' - '))}</td><td>${esc(e.mine.join(' '))}</td><td>${esc(e.theirs.join(' '))}</td><td>${esc(e.shots.join(' a '))}</td><td>${esc(e.possession)}%</td><td>${esc(e.level)}${e.trial ? ', prova' : ''}${e.changed ? ', cambiate in corsa' : ''}</td><td>${esc(SKY[(e.weather ?? 'sun') as Plan] ?? '')}</td></tr>`).join('')}</table></div>` : '';
   $('lback').focus();
 }
 $('book').onclick = book;
@@ -207,6 +230,7 @@ function events() {
     if (e.kind === 'placed') view.cut();
     if (e.kind === 'shot') view.struck(e.power === 1);
     if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); freeze = 0.07; }
+    if (e.kind === 'splash') view.splash(e.power!);
     if (e.kind === 'save') view.bang(1.2);
     if (e.kind === 'bird') { view.birdHit(); freeze = 0.06; }
     if (e.kind === 'ref' && e.text !== 'bump' && e.text !== 'belly') { view.floored(); freeze = 0.06; }
@@ -219,6 +243,7 @@ function events() {
     if (e.kind === 'ref' && e.text === 'belly' && match.human[0] && e.id === match.active[0]) say('Rimbalzato sull\'arbitro!', false, true);
     if (e.kind === 'ref' && e.text === 'roll') say('Arbitro falciato!', false, true);
     if (e.kind === 'bird') say('Povero uccellino!', false, true);
+    if (e.kind === 'weather') say(SKIES[match.weather.plan][1], true, true);
     if (e.kind === 'half') say('Fine primo tempo', true);
     if (e.kind === 'end') say('Fischio finale', true);
     if (e.kind === 'placed' && PIECES[e.text!]) say(PIECES[e.text!]);
@@ -311,5 +336,5 @@ function advance(dt: number, draw = true) {
 
 declare global { interface Window { game: unknown } }
 /** Console and test hook. */
-window.game = { get match() { return match; }, view, start, table, get state() { return state; }, get sheets() { return sheets; }, get choice() { return choice; }, advance, freeze: () => { frozen = true; } };
+window.game = { get match() { return match; }, view, start, table, get state() { return state; }, get sheets() { return sheets; }, force(c: typeof choice) { trial = true; choice = c; }, advance, freeze: () => { frozen = true; } };
 requestAnimationFrame((n) => { last = n; frame(n); });

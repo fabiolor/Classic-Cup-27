@@ -5,6 +5,10 @@ export interface Ball { p: V3; v: V3; w: V3 }
 export const newBall = (): Ball => ({ p: v3(0, BALL.r, 0), v: v3(), w: v3() });
 export const cloneBall = (b: Ball): Ball => ({ p: { ...b.p }, v: { ...b.v }, w: { ...b.w } });
 
+/** What the ball is rolling on. `roll`: m/s lost every second; `soak`: share of the pace lost every second, on top. */
+export interface Surface { kind: 'grass' | 'water' | 'mud' | 'snow' | 'ice'; roll: number; mu: number; bounce: number; soak: number }
+export const GRASS: Surface = { kind: 'grass', roll: BALL.roll, mu: BALL.mu, bounce: BALL.restitution, soak: 0 };
+
 const { r: R } = BALL;
 
 /** Gravity, drag, Magnus effect. */
@@ -35,21 +39,21 @@ function contactFriction(b: Ball, maxImpulse: number) {
   b.w.x -= (1.5 * dz) / R; b.w.z += (1.5 * dx) / R;
 }
 
-/** One physics step on the grass. Returns the impact speed when the ball bounces. */
-export function stepBall(b: Ball, dt: number): number {
+/** One physics step on the ground `on`. Returns the impact speed when the ball bounces. */
+export function stepBall(b: Ball, dt: number, on: Surface = GRASS): number {
   flightStep(b, dt);
   if (b.p.y > R) return 0;
   b.p.y = R;
   const vn = -b.v.y;
   if (vn > 0.7) {
-    b.v.y = vn * BALL.restitution;
-    contactFriction(b, BALL.mu * (1 + BALL.restitution) * vn);
+    b.v.y = vn * on.bounce;
+    contactFriction(b, on.mu * (1 + on.bounce) * vn);
     return vn;
   }
   b.v.y = 0;
-  contactFriction(b, BALL.mu * BALL.g * dt);
+  contactFriction(b, on.mu * BALL.g * dt);
   const s = hyp(b.v.x, b.v.z);
-  const k = s > BALL.roll * dt ? 1 - (BALL.roll * dt) / s : 0;
+  const lost = (on.roll + on.soak * s) * dt, k = s > lost ? 1 - lost / (s || 1) : 0;
   b.v.x *= k; b.v.z *= k; b.w.x *= k; b.w.z *= k;
   b.w.y *= 1 - 1.5 * dt;
   return 0;

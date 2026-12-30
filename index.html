@@ -52,6 +52,8 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 #draw.trial .side svg{max-height:43vh}#draw.trial h1{font-size:clamp(28px,3.6vw,50px)}
 #log{background:var(--blue);align-items:flex-start}#log>div{width:min(100%,1000px);margin:0 auto}#log h1{font-size:clamp(34px,4.4vw,58px)}#log h2{font-size:20px;margin:18px 0 6px}
 #log .wide{overflow-x:auto;margin-bottom:16px}#log td,#log th{white-space:nowrap;font-variant-numeric:tabular-nums}#log p{max-width:70ch}#log textarea{width:100%;height:110px;font:13px monospace;margin-bottom:12px}
+#pick{display:flex;gap:8px 26px;justify-content:center;flex-wrap:wrap}#pick select{font:inherit;min-height:40px;padding:4px 10px;margin-left:6px;border:0;background:#fff;color:var(--ink)}#pick select:focus-visible{outline:4px solid var(--sun)}
+#intro{position:fixed;left:16px;top:66px;background:var(--ink);color:#fff;padding:9px 16px;border-left:6px solid var(--sun);transform:skewX(-9deg);animation:slide .35s cubic-bezier(.2,.9,.3,1)}#intro>*{display:block;transform:skewX(9deg)}#intro b{color:var(--sun);font-size:19px}@keyframes slide{0%{transform:translateX(-110%)}100%{transform:skewX(-9deg)}}
 #draw kbd{background:var(--ink);color:#fff}
 @media(prefers-reduced-motion:reduce){.side.land svg{animation:none}}
 #msg.small{font-size:clamp(28px,5.5vw,72px)}
@@ -62,6 +64,7 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 <div id="score" hidden><span style="background:#1f6fe5">ITA</span><span class="n" id="sc">0 - 0</span><span style="background:#d7202f">SPA</span><span class="c" id="ck">1T 2:00</span></div>
 <canvas id="radar" width="380" height="255" hidden></canvas>
 <div id="msg" aria-live="polite"></div>
+<div id="intro" hidden></div>
 <div id="timer" hidden><i></i></div>
 <div id="hint" hidden></div>
 <div class="sheet" id="menu"><div>
@@ -84,6 +87,7 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 <div class="sheet" id="draw" hidden>
   <h1 id="dt">Coppa del Caso</h1>
   <div id="webs"><div class="side" id="w0"></div><div class="side" id="w1"></div></div>
+  <div id="pick" hidden></div>
   <div class="row"><button class="dice" id="roll"></button><button class="go" id="kick"></button></div>
 </div>
 <div class="sheet" id="log" hidden><div>

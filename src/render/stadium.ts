@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CIRCLE, AREA, GOAL, PITCH } from '../sim/constants';
 import { NOISE, SHADE, sky, sun } from './light';
+import { GROUND, wet } from './ground';
 import { celMaterial, lineMaterial } from './toon';
 
 const { hx, hz } = PITCH, mx = hx + 6, mz = hz + 6;
@@ -38,10 +39,10 @@ const markings = () => canvasTex(mx * 2 * FINE, mz * 2 * FINE, (c) => {
 
 /** The turf is painted once on the GPU, in washes and brush strokes: too many layers to redo per frame. */
 function paintTurf(r: THREE.WebGLRenderer) {
-  const rt = new THREE.WebGLRenderTarget(mx * 2 * FINE, mz * 2 * FINE, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace, anisotropy: 16, depthBuffer: false });
+  const rt = new THREE.WebGLRenderTarget(mx * 2 * FINE, mz * 2 * FINE, { generateMipmaps: true, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace, anisotropy: 16, depthBuffer: false });
   const lines = markings();
   const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    toneMapped: false, depthTest: false, uniforms: { uLines: { value: lines } },
+    toneMapped: false, depthTest: false, blending: THREE.NoBlending, uniforms: { uLines: { value: lines } },
     vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: /* glsl */ `uniform sampler2D uLines; varying vec2 u; ${NOISE}
       void main(){
@@ -51,7 +52,7 @@ function paintTurf(r: THREE.WebGLRenderer) {
         float t=mow*.42+mow2*.10+(wash-.5)*.75+(str-.5)*.42+.24; t=mix(clamp(t,0.,1.),q3(t),.72);
         vec3 g=mix(vec3(.050,.235,.030),vec3(.20,.48,.045),t); g=mix(g,vec3(.36,.55,.06),smoothstep(.62,.66,wash)*.35);
         float ln=texture2D(uLines,u).r*smoothstep(.12,.42,vn(p*7.)+.28);
-        gl_FragColor=vec4(mix(g,vec3(.95,.97,.93),ln*.95),1.);
+        gl_FragColor=vec4(g,ln); // the lines apart: snow, mud and water treat them differently
       }`,
   }));
   q.frustumCulled = false;
@@ -60,47 +61,20 @@ function paintTurf(r: THREE.WebGLRenderer) {
   return rt.texture;
 }
 
-function ground(r: THREE.WebGLRenderer) {
-  // Lambert only to borrow the shadow map; the actual colour is painted below.
-  const mat = new THREE.MeshLambertMaterial();
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, sun, { uTurf: { value: paintTurf(r) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gp;').replace('#include <project_vertex>', '#include <project_vertex>\n gp=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 gp; uniform sampler2D uTurf; ${NOISE} ${SHADE}`)
-      .replace('#include <opaque_fragment>', /* glsl */ `
-      vec2 p=gp.xz, uv=vec2((p.x+${mx}.)/${mx * 2}.,1.-(p.y+${mz}.)/${mz * 2}.); bool inside=abs(p.x)<${mx}.&&abs(p.y)<${mz}.;
-      float far=length(cameraPosition-gp), near=clamp(1.-far/60.,0.,1.), close=clamp(1.-far/16.,0.,1.);
-      vec3 turf=texture2D(uTurf,uv).rgb;
-      float cast_=smoothstep(.35,.5,reflectedLight.directDiffuse.r*3.1416/max(uSun.y,.05));
-      float lit=cast_*(1.-standShade(gp+vec3(0.,.01,0.))), blade=vn(vec2(p.x*34.,p.y*9.));
-      vec3 alb=turf*(1.+(step(.74,blade)*.30-step(blade,.22)*.22)*near);
-      // Up close, behind the shooter, single tufts appear.
-      if(close>0.){ vec2 g=p*vec2(15.,11.), i=floor(g), f=fract(g)-.5; float h=h21(i); f+=vec2(h-.5,fract(h*7.3)-.5)*.5;
-        float tuft=step(abs(f.x+f.y*(h-.5)*.8),.10*(.45-f.y))*step(abs(f.y),.42)*step(.45,h); alb*=1.+tuft*(h>.75?.55:-.32)*close; }
-      if(!inside) alb=mix(vec3(.50,.13,.07),vec3(.62,.19,.10),q3(vn(p*vec2(1.,3.))));
-      vec3 o=mix(alb*uShade*vec3(1.05,1.12,1.10)*mix(.72,1.,cast_),alb*uWarm*1.12,lit);
-      outgoingLight=mix(o,uHaze,.35*smoothstep(45.,190.,far));
-      #include <opaque_fragment>`);
-  };
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(420, 320), mat);
-  m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
-  return m;
-}
-
 function heavens() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { a: sky.top, b: sky.mid, c: sky.low, cl: sky.cloudL, cd: sky.cloudD, ...sun, uT: { value: 0 } },
+    uniforms: { a: sky.top, b: sky.mid, c: sky.low, cl: sky.cloudL, cd: sky.cloudD, cover: sky.cover, ...sun, uT: { value: 0 } },
     vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: /* glsl */ `uniform vec3 a,b,c,cl,cd,uSun,uShade; uniform float uT; varying vec3 d; ${NOISE}
+    fragmentShader: /* glsl */ `uniform vec3 a,b,c,cl,cd,uSun,uShade; uniform float uT,cover,uGrey; varying vec3 d; ${NOISE}
       void main(){
         vec3 n=normalize(d); float y=max(n.y,0.), turn=atan(n.z,n.x);
         vec3 o=mix(mix(c,b,smoothstep(0.,.22,y)),a,smoothstep(.15,.75,y));
         // Heaped clouds in three painted tones, drifting.
         for(int i=0;i<3;i++){ float k=float(i),lift=.05+k*.13; vec2 p=vec2(turn*3.4*(1.5-k*.3)+k*7.3+uT*.012*(1.+k),(y-lift)*(9.-k*2.));
-          float body=fbm(p*vec2(1.,1.3)+vec2(k*3.,0.))*1.25+.18*vn(p*4.), m=body-.81-abs(p.y-.35)*.36, t=fbm(p*vec2(1.,1.3)+vec2(k*3.,0.)+vec2(uSun.x*.16,-.2))*1.25-body;
+          float body=fbm(p*vec2(1.,1.3)+vec2(k*3.,0.))*1.25+.18*vn(p*4.), m=body-(1.12-cover*.62)-abs(p.y-.35)*.36, t=fbm(p*vec2(1.,1.3)+vec2(k*3.,0.)+vec2(uSun.x*.16,-.2))*1.25-body;
           vec3 q=mix(cl,cd,smoothstep(-.02,.0,t)*.55+smoothstep(.10,.12,t)*.45); o=mix(o,mix(q,c,.25+.1*k),smoothstep(0.,.012,m)*step(-.02,y-lift)); }
-        float s=max(dot(n,uSun),0.); o+=vec3(1.,.9,.6)*(pow(s,60.)*.35+smoothstep(.9985,.9988,s));
+        float s=max(dot(n,uSun),0.); o+=vec3(1.,.9,.6)*(pow(s,60.)*.35+smoothstep(.9985,.9988,s))*(1.-uGrey);
         // Hills and trees beyond the corners of the ground.
         float hill=.030+.022*vn(vec2(turn*5.,1.))+.006*vn(vec2(turn*60.,2.)); if(n.y<hill) o=mix(vec3(.10,.27,.20),c,.35)*mix(uShade,vec3(1.),.6);
         gl_FragColor=vec4(o,1.);
@@ -138,7 +112,7 @@ function goal(s: number) {
 }
 
 /** How far the head is turned in each drawing, in degrees; the other way round is the mirror image. */
-const TURNS = [0, 30, 60, 92, 150], ROWS = TURNS.length + 1;
+const TURNS = [0, 30, 60, 92, 150], ROWS = TURNS.length + 2;
 /** Eight supporters: a row of bodies, then a row of heads for every turn of the neck. */
 const supporters = () => canvasTex(1024, 256 * ROWS, (c) => {
   const shirts = ['#1f6fe5', '#1f6fe5', '#ffffff', '#d7202f', '#1f6fe5', '#f2b92a', '#2b3a67', '#d7202f'];
@@ -176,9 +150,22 @@ const supporters = () => canvasTex(1024, 256 * ROWS, (c) => {
       }
       c.restore();
     });
+    if (i % 4 !== 3) { // umbrellas: the rest get wet
+      c.translate(0, 256 * (TURNS.length + 1)); c.strokeStyle = INK; c.lineWidth = 6; c.fillStyle = ['#e0453a', '#f2b92a', '#2f7be0', '#fff', '#36b37e', '#8d55c8', '#ffffff', '#fff'][i];
+      c.beginPath(); c.moveTo(-61, 68); c.quadraticCurveTo(0, -50, 61, 68); c.quadraticCurveTo(44, 52, 31, 68); c.quadraticCurveTo(15, 52, 0, 68); c.quadraticCurveTo(-15, 52, -31, 68); c.quadraticCurveTo(-44, 52, -61, 68); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(20,20,90,.22)'; c.beginPath(); c.moveTo(4, 9); c.quadraticCurveTo(50, 14, 58, 62); c.quadraticCurveTo(44, 52, 31, 66); c.quadraticCurveTo(22, 30, 4, 9); c.fill();
+    }
     c.restore();
   }
 });
+
+function glow() {
+  return canvasTex(256, 256, (c) => {
+    const g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
+    for (const [at, a] of [[0, 1], [0.12, 0.85], [0.4, 0.18], [1, 0]]) g.addColorStop(at, `rgba(255,246,214,${a})`);
+    c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+  });
+}
 
 export class Stadium {
   group = new THREE.Group();
@@ -188,11 +175,17 @@ export class Stadium {
   private boxes: { m: THREE.Matrix4; c: THREE.Color; edge: boolean }[] = [];
   private seats: { x: number; y: number; z: number; pal: number }[] = [];
 
+  readonly floor: THREE.Mesh;
+  private lamps = new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 });
+
   constructor(r: THREE.WebGLRenderer) {
-    this.group.add(this.heaven, ground(r), goal(1), goal(-1));
+    this.floor = GROUND(paintTurf(r));
+    this.group.add(this.heaven, this.floor, goal(1), goal(-1));
     this.stand(hx * 2 + 22, 2, (u, d) => [u, -hz - 8.5 - d], 0);
     for (const s of [-1, 1]) this.stand(hz * 2 + 6, 1, (u, d) => [s * (hx + 10.5 + d), u - 3], Math.PI / 2);
-    for (const x of [-52, 52]) { this.box(1.3, 34, 1.3, 0x6b7ba0, x, 17, -hz - 9); this.box(8, 4.5, 0.6, 0xdde6f5, x, 35, -hz - 9); }
+    for (const x of [-52, 52]) { this.box(1.3, 34, 1.3, 0x6b7ba0, x, 17, -hz - 9); this.box(8, 4.5, 0.6, 0xdde6f5, x, 35, -hz - 9);
+      for (let i = 0; i < 7; i++) { const s = new THREE.Sprite(this.lamps); s.scale.setScalar(i ? 4.5 : 30); s.position.set(x + (i ? (i % 3 - 1) * 2.4 : 0), 35 + (i ? (i > 3 ? 1 : -1) : 0), -hz - 8); this.group.add(s); }
+    }
     this.boards();
     this.buildBoxes();
     this.buildCrowd();
@@ -268,14 +261,14 @@ export class Stadium {
     this.seats.forEach((s, i) => { pal[i] = s.pal; }); g.setAttribute('pal', new THREE.InstancedBufferAttribute(pal, 1));
     g.setAttribute('seat', new THREE.InstancedBufferAttribute(at, 4));
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      toneMapped: false, uniforms: { map: { value: supporters() }, ...sun, ...this.cheerU },
+      toneMapped: false, uniforms: { map: { value: supporters() }, ...sun, ...this.cheerU, uRain: wet.uRain },
       // Everything about a supporter is worked out on the GPU: turning to the camera, bouncing, cheering.
-      vertexShader: /* glsl */ `attribute vec4 seat; attribute float pal; uniform float uT,uJoy; uniform vec3 uBall,uLate; uniform vec4 uFlock; varying vec2 u,hd; varying vec3 q; varying float lit; ${SHADE}
+      vertexShader: /* glsl */ `attribute vec4 seat; attribute float pal; uniform float uT,uJoy; uniform vec3 uBall,uLate; uniform vec4 uFlock; varying vec2 u,hd,um; varying vec3 q; varying float lit; uniform float uRain; ${SHADE}
         void main(){
           float k=floor(seat.w), h=fract(seat.w); u=vec2((uv.x+k)/8.,(uv.y+${ROWS - 1}.)/${ROWS}.);
           float t=floor(uT*12.)/12.; // drawn at the same pace as the players
           float hop=max(0.,sin(t*(2.+uJoy*7.)+h*6.283))*(.05+uJoy*.5);
-          q=seat.xyz+vec3(0.,hop,0.); lit=1.-standShade(q+vec3(0.,.4,0.)); if(abs(q.x)>49.&&q.x*uSun.x>0.) lit=0.; // the sun is behind that end
+          q=seat.xyz+vec3(0.,hop,0.); lit=1.-standShade(q+vec3(0.,.4,0.)); if(abs(q.x)>49.&&q.x*uSun.x>0.) lit=uGrey; // the sun is behind that end
           // Eyes on the ball, some quicker than others. A few chat with the friend in the next seat or follow the birds.
           float who=abs(pal), turn=fract(sin(floor(uT*.28+who*17.)*12.9+who*431.)*43758.5);
           vec2 e=mix(uBall.xz,uLate.xz,h)-q.xz; bool ends=abs(q.x)>49.;
@@ -284,14 +277,16 @@ export class Stadium {
           vec2 f=normalize(cameraPosition.xz-q.xz); e=normalize(e+vec2(1e-4));
           float yaw=atan(dot(e,vec2(f.y,-f.x)),dot(e,f)), ya=abs(yaw), row=ya<.26?0.:ya<.78?1.:ya<1.3?2.:ya<2.1?3.:4.;
           hd=vec2(((yaw<0.?1.-uv.x:uv.x)+k)/8.,(uv.y+${ROWS - 2}.-row)/${ROWS}.);
-          vec4 c=viewMatrix*vec4(q,1.); c.xy+=position.xy*(.95+.2*h); gl_Position=projectionMatrix*c;
+          um=uRain>.12+who*.7?vec2((uv.x+k)/8.,uv.y/${ROWS}.):vec2(-1.);
+          vec4 c=viewMatrix*vec4(q,1.); c.xy+=position.xy*(.95+.2*h)*sign(viewMatrix[1][1]); // the mirror camera hangs upside down
+          gl_Position=projectionMatrix*c;
         }`,
-      fragmentShader: /* glsl */ `uniform sampler2D map; uniform vec3 uShade,uWarm,uHaze; varying vec2 u,hd; varying vec3 q; varying float lit;
+      fragmentShader: /* glsl */ `uniform sampler2D map; uniform vec3 uShade,uWarm,uHaze; uniform float uHazeK; varying vec2 u,hd,um; varying vec3 q; varying float lit;
         void main(){
-          vec4 c=texture2D(map,u), hc=texture2D(map,hd); c=mix(c,hc,step(.5,hc.a)); if(c.a<.5) discard;
+          vec4 c=texture2D(map,u), hc=texture2D(map,hd); c=mix(c,hc,step(.5,hc.a)); if(um.x>=0.){ vec4 b=texture2D(map,um); c=mix(c,b,step(.5,b.a)); } if(c.a<.5) discard;
           float deep=smoothstep(-36.,-58.,q.z)*.35, l=step(.5,lit)*step(deep,.17); // the upper rows sit under the roof
           vec3 o=mix(c.rgb*uShade*(1.-deep),c.rgb*uWarm,l);
-          gl_FragColor=vec4(mix(o,uHaze,.35*smoothstep(45.,190.,length(cameraPosition-q))),1.);
+          gl_FragColor=vec4(mix(o,uHaze,uHazeK*smoothstep(45.,190.,length(cameraPosition-q))),1.);
           #include <colorspace_fragment>
         }`,
     }));
@@ -299,6 +294,8 @@ export class Stadium {
   }
 
   cheer() { this.joy = 1; }
+  /** Floodlights come on under the clouds. */
+  lights(v: number) { this.lamps.opacity = v; }
 
   /** `ball` and `flock`: what there is to look at. */
   update(time: number, dt: number, ball: THREE.Vector3, flock?: { x: number; z: number }) {

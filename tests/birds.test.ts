@@ -53,7 +53,7 @@ describe('flock', () => {
     expect(Math.abs(b.hurt[0].to.x)).toBeLessThan(PITCH.hx);
   });
   it('tells the match, which plays on', () => {
-    const m = new Match({ human: [false, false], seed: 2 });
+    const m = new Match({ weather: 'sun', human: [false, false], seed: 2 });
     for (let i = 0; i < 400; i++) m.step();
     m.birds.launch(0); for (let i = 0; i < 780; i++) m.step();
     const q = m.birds.flock[3]; m.phase = 'play'; m.piece = null; m.owner = -1; m.aim = null; m.events.length = 0;

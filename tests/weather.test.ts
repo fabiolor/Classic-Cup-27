@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { newBall, rollingSpin, stepBall } from '../src/sim/ball';
+import { DT, PITCH } from '../src/sim/constants';
+import { v3 } from '../src/sim/math';
+import { Match } from '../src/sim/match';
+import { passSpeed } from '../src/sim/passing';
+import { GROUNDS, PLANS, Plan, WEATHER, Weather } from '../src/sim/weather';
+
+/** Rolls a ball from the origin at `v` m/s for `s` seconds: how far it got and how fast it still is. */
+function roll(on: keyof typeof GROUNDS | undefined, v: number, s: number) {
+  const b = newBall(); b.v = v3(v, 0, 0); b.w = rollingSpin(b.v);
+  for (let t = 0; t < s; t += DT) stepBall(b, DT, on && GROUNDS[on]);
+  return { x: b.p.x, v: b.v.x };
+}
+/** Share of the pitch of a given kind. */
+function cover(w: Weather, kind: string) {
+  let n = 0, k = 0;
+  for (let x = -PITCH.hx; x <= PITCH.hx; x += 0.7) for (let z = -PITCH.hz; z <= PITCH.hz; z += 0.7) { n++; if (w.surface(x, z).kind === kind) k++; }
+  return k / n;
+}
+
+describe('ground', () => {
+  it('stops the ball in water and snow, slows it in mud, never on ice', () => {
+    const water = roll('water', 10, 4), snow = roll('snow', 10, 4), mud = roll('mud', 10, 1), grass = roll(undefined, 10, 1), ice = roll('ice', 10, 10);
+    expect(water.v).toBe(0); expect(water.x).toBeLessThan(2.5);
+    expect(snow.v).toBe(0); expect(snow.x).toBeLessThan(15);
+    expect(mud.v).toBeLessThan(grass.v - 2); expect(mud.v).toBeGreaterThan(4);
+    expect(ice.v).toBeGreaterThan(3);
+  });
+  it('is known to whoever passes: the ball arrives with pace on snow too', () => {
+    const v = passSpeed(18, 0, GROUNDS.snow.roll), b = newBall(); b.v = v3(v, 0, 0); b.w = rollingSpin(b.v);
+    for (let i = 0; i < 1000 && b.p.x < 18; i++) stepBall(b, DT, GROUNDS.snow);
+    expect(b.p.x).toBeGreaterThan(17.9); expect(b.v.x).toBeGreaterThan(7);
+  });
+});
+
+describe('weather', () => {
+  it('draws every plan about as often as it should', () => {
+    const n: Record<string, number> = {}, N = 1500;
+    for (let s = 1; s <= N; s++) { const p = new Match({ seed: s * 13 }).weather.plan; n[p] = (n[p] ?? 0) + 1; }
+    for (const k of Object.keys(PLANS) as Plan[]) expect(Math.abs((n[k] ?? 0) / N - PLANS[k] / 100)).toBeLessThan(0.045);
+  }, 30000);
+  it('changes at most once, says so, and leaves the ground it promised', () => {
+    for (const [plan, kind, share] of [['sun-rain', 'water', WEATHER.puddles], ['rain-mud', 'mud', WEATHER.mud], ['rain-ice', 'ice', WEATHER.ice]] as [Plan, string, number][]) {
+      const w = new Weather(5, plan); let told = 0;
+      for (let t = 0; t <= 240; t += 0.1) if (w.step(t, 240)) told++;
+      expect(told).toBe(1); expect(w.at).toBeGreaterThan(0.2); expect(w.at).toBeLessThan(0.65);
+      expect(Math.abs(cover(w, kind) - share)).toBeLessThan(share * 0.4);
+      expect(w.rain).toBe(plan === 'sun-rain' ? 1 : 0);
+      if (plan !== 'sun-rain') expect(cover(w, 'water')).toBe(0);
+    }
+  });
+  it('keeps the centre spot dry', () => { for (let s = 1; s < 40; s++) expect(new Weather(s, 'rain').surface(0, 0).kind).toBe('grass'); });
+  it('sends no birds up in the rain or in the snow', () => {
+    for (const weather of ['rain', 'snow'] as Plan[]) {
+      const m = new Match({ human: [false, false], seed: 4, weather });
+      for (let i = 0; i < 120 * 70; i++) { m.step(); expect(m.birds.flock.length).toBe(0); }
+    }
+  }, 20000);
+  it('is part of what the seed decides', () => {
+    const run = () => { const m = new Match({ human: [false, false], seed: 21, weather: 'rain-ice' }); for (let i = 0; i < 6000; i++) m.step(); return JSON.stringify([m.ball, m.score, m.weather.at]); };
+    expect(run()).toBe(run());
+  }, 20000);
+});

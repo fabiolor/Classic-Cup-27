@@ -1,25 +1,11 @@
 # Da fare
 
-Idee decise ma non ancora realizzate. Il meteo è descritto nel `README.md`.
+Idee decise ma non ancora realizzate.
 
-## 1. Arbitri diversi
+## 1. Arbitri diversi e meteo
 
-Uno a partita, estratto a caso e annunciato all'inizio.
-
-| Tipo | Corsa | Comportamento | Quanto intralcia |
-| --- | --- | --- | --- |
-| Normale | come oggi | come oggi | come oggi, circa 2,5 contatti a partita |
-| Superallenato | più veloce dei giocatori, scatta spesso | sempre addosso all'azione, schiva quasi tutto | poco: arriva ovunque ma si toglie |
-| Grasso | lento, sempre stanco | ansima, si piega sulle ginocchia, non schiva | molto di più |
-
-Dove intervenire: i valori di `REF` in `src/sim/referee.ts` diventano un profilo per tipo. Servono anche larghezza del
-corpo e probabilità di schivare, oggi fisse. Per la stanchezza esistono già le pose dei giocatori (`tired`, `spent`).
-
-**Problema da risolvere:** un arbitro lento resta lontano dalla palla, quindi intralcerebbe *meno*. Perché intralci di
-più deve restare in mezzo al campo, dove passa il gioco, essere più largo e non spostarsi.
-
-Fatto quando: in simulazione il grasso ha almeno il doppio dei contatti del normale, il superallenato meno del normale,
-e nessuno dei tre cambia la media gol di più del 10%.
+Realizzati: vedi `LOGICHE.md`, punti 8 e 9. Da giudicare giocando: frequenza di ogni meteo (`PLANS`), quantità di pozze
+(`WEATHER`), quanto intralcia l'arbitro grasso (`REFS`), fluidità su un computer vero con pioggia e ghiaccio.
 
 ## 2. Coppa del Caso
 
@@ -65,6 +51,4 @@ metterla nel gioco.
 
 ## Ordine
 
-Meteo e arbitri diversi vengono dopo la Coppa del Caso. Il meteo cambia il valore di velocità e tecnica: dopo averlo
-aggiunto vanno rifatte le misure di bilanciamento. L'audio è indipendente
-e può andare in qualsiasi momento.
+Resta l'audio, da fare quando si decide di riprenderlo. Servirà anche il rumore della pioggia, oggi assente.

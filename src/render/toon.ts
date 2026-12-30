@@ -48,13 +48,16 @@ export const celMaterial = (color = 0xffffff, map: THREE.Texture | null = null, 
       #ifdef MAP
         vec4 tx = texture2D(uMap, vUv); c *= tx.rgb; alpha = tx.a;
       #endif
+      #ifdef FLAT
+        c = mix(c, vec3(0.86, 0.91, 1.0), uFrost * smoothstep(0.6, 0.75, n.y)); // snow lies on whatever faces up
+      #endif
       vec3 nn = n;
       #ifdef CLOTH
         // Folds: bend the normal along slanted creases, so the shadow edge breaks up like drawn cloth.
         float f1 = vn(vec2(op.x * 7.0 + op.y * 5.0, op.y * 9.0 - op.z * 6.0) + tint.rg * 9.0), f2 = vn(vec2(op.z * 8.0 - op.y * 7.0, op.y * 5.0 + op.x * 6.0) + 4.0);
         nn = normalize(n + vec3(f1 - 0.5, (f2 - 0.5) * 0.8, f2 - 0.5) * 0.95);
       #endif
-      float open = 1.0 - standShade(wp), l = dot(nn, uSun), aa = fwidth(l) + 0.004;
+      float open = 1.0 - standShade(wp), l = dot(nn, uKey), aa = fwidth(l) + 0.004;
       float lit = smoothstep(0.10 - aa, 0.10 + aa, l) * open, hi = smoothstep(0.80 - aa, 0.80 + aa, l) * open;
       float up = 0.5 + 0.5 * n.y;
       // Shadow is painted, not dimmed: cool, a little lighter where sky or grass bounces into it.
@@ -72,7 +75,7 @@ export const celMaterial = (color = 0xffffff, map: THREE.Texture | null = null, 
         o = max(o, c * 0.82);
       #endif
       #ifndef FLAT
-        float rim = 1.0 - max(dot(n, v), 0.0), back = clamp(dot(n, normalize(uSun * vec3(1.0, 0.3, 1.0))) + 0.35, 0.0, 1.0);
+        float rim = 1.0 - max(dot(n, v), 0.0), back = clamp(dot(n, normalize(uKey * vec3(1.0, 0.3, 1.0) + vec3(0.0, 0.02, 0.0))) + 0.35, 0.0, 1.0);
         o = mix(o, o * 0.55 + uRim * 0.55, smoothstep(0.60, 0.64, rim * (0.55 + 0.6 * back)) * mix(0.35, 1.0, lit));
       #endif
       gl_FragColor = vec4(o, alpha);

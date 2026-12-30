@@ -78,14 +78,14 @@ export class Birds {
     }
   }
 
-  /** `clock` is false while play is stopped. `lofted`: a set piece that usually goes long and high is about to be taken. */
-  step(dt: number, clock: boolean, ball: { x: number; y: number; z: number }, set: { x: number; z: number } | null, lofted: boolean) {
+  /** `clock` is false while play is stopped. Nobody takes off unless it is `sunny`. `lofted`: a set piece that usually goes long and high is about to be taken. */
+  step(dt: number, clock: boolean, ball: { x: number; y: number; z: number }, set: { x: number; z: number } | null, lofted: boolean, sunny = true) {
     if (this.flock.length) {
       this.age += dt; this.warned -= dt;
       this.at.x += this.dir.x * FLOCK.speed * dt; this.at.z += this.dir.z * FLOCK.speed * dt;
       this.place(dt, ball);
       if (this.flock.every((b) => b.gone || b.x * Math.sign(this.dir.x) > FLOCK.edge)) { this.flock = []; this.wait = this.between(FLOCK.every); }
-    } else {
+    } else if (sunny) {
       if (clock) this.wait -= dt;
       if (this.wait < 0 && (lofted || this.wait < -FLOCK.hold)) this.launch(clamp((set ?? ball).z * 0.7, -14, 14), lofted ? (set ?? ball).x : 0);
     }

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
+import type { Surface } from '../sim/ball';
 import { ink } from './toon';
 
 /**
  * Drawn effects: dust, sweat, impact stars, speed lines and the wake of a hard shot. All of them are
  * flat shapes with an ink edge, stepped at a few drawings a second like the players.
  */
-const MAX = 220;
-export type Puff = 'dust' | 'drop' | 'star' | 'line' | 'breath' | 'feather' | 'spark';
-const KINDS: Puff[] = ['dust', 'drop', 'star', 'line', 'breath', 'feather', 'spark'];
+const MAX = 420;
+export type Puff = 'dust' | 'drop' | 'star' | 'line' | 'breath' | 'feather' | 'spark' | 'powder';
+const KINDS: Puff[] = ['dust', 'drop', 'star', 'line', 'breath', 'feather', 'spark', 'powder'];
 interface Bit { kind: number; life: number; age: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; g: number; size: number; len: number; seed: number; c: THREE.Color }
 
 export class Effects {
@@ -44,7 +45,8 @@ export class Effects {
         void main() {
           float k = inf.x, age = inf.y, r = length(q), an = atan(q.y, q.x), d; // d < 0 inside the shape
           float edge = 0.13; bool cloud = k < 0.5 || (k > 3.5 && k < 4.5);
-          if (k > 5.5) { // the little stars that circle a sore head: five plain points
+          if (k > 6.5) { d = r - 0.9; edge = 0.0; // a clot of snow, no ink around it
+          } else if (k > 5.5) { // the little stars that circle a sore head: five plain points
             float s = abs(fract(an / 6.2832 * 5.0 + 0.75) - 0.5) * 2.0; d = r - mix(0.42, 0.95, s); edge = 0.16;
           } else if (k > 4.5) { // feather: a leaf with a quill
             d = abs(q.y) - 0.62 * (1.0 - q.x * q.x); edge = 0.2; if (abs(q.y) < 0.07) d = max(d, -0.1);
@@ -121,11 +123,23 @@ export class Effects {
     const v = o.v ?? [0, 0, 0];
     this.bits.push({ kind: KINDS.indexOf(kind), x, y, z, vx: v[0], vy: v[1], vz: v[2], g: o.g ?? 0, size: o.size ?? 0.4, len: o.len ?? 0, life: o.life ?? 0.5, age: 0, seed: Math.random(), c: new THREE.Color(o.color ?? 0xffffff) });
   }
-  /** Dust thrown back by a pair of boots. */
+  /** What boots throw up depends on what they stand on. */
+  ground: (x: number, z: number) => Surface['kind'] | 'wet' = () => 'grass';
+  /** Water or mud flying off in all directions, leaning towards (dx, dz). */
+  splash(x: number, z: number, dx: number, dz: number, n: number, force: number, mud = false) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, s = (0.5 + Math.random() * 1.5) * force;
+      this.add('drop', x + Math.cos(a) * 0.12, 0.08, z + Math.sin(a) * 0.12, { v: [Math.cos(a) * s + dx, (1.4 + Math.random() * 2) * force, Math.sin(a) * s + dz], size: 0.08 + Math.random() * 0.08, len: 0.2, life: 0.42 + Math.random() * 0.2 * force, g: 9, color: mud ? 0x5a3418 : 0xdcefff });
+    }
+  }
+  /** Dust thrown back by a pair of boots; spray, mud or powder in bad weather. */
   kickUp(x: number, z: number, dx: number, dz: number, n: number, force = 1) {
+    const on = this.ground(x, z);
+    if (on === 'water' || on === 'wet' || on === 'mud') { this.splash(x - dx * 0.2, z - dz * 0.2, -dx * 1.6 * force, -dz * 1.6 * force, on === 'wet' ? Math.ceil(n / 2) : n, on === 'wet' ? 0.7 : force, on === 'mud'); return; }
+    const powder = on === 'snow' || on === 'ice';
     for (let i = 0; i < n; i++) {
       const s = (Math.random() - 0.5) * 2.4, f = -(0.8 + Math.random() * 2.2) * force;
-      this.add('dust', x - dx * 0.2, 0.12, z - dz * 0.2, { v: [dx * f - dz * s, 0.5 + Math.random() * 0.9, dz * f + dx * s], size: 0.3 + Math.random() * 0.3 * force, life: 0.34 + Math.random() * 0.25, g: -0.6, color: 0xf3efdc });
+      this.add(powder ? 'powder' : 'dust', x - dx * 0.2, 0.12, z - dz * 0.2, { v: [dx * f - dz * s, 0.5 + Math.random() * 0.9, dz * f + dx * s], size: (powder ? 0.14 : 0.3) + Math.random() * (powder ? 0.18 : 0.3) * force, life: 0.34 + Math.random() * 0.25, g: powder ? 6 : -0.6, color: powder ? 0xffffff : 0xf3efdc });
     }
   }
   impact(x: number, y: number, z: number, size: number, color = 0xffe14a) { this.add('star', x, y, z, { size, life: 0.2, color }); }

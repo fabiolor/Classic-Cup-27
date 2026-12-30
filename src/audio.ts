@@ -49,6 +49,7 @@ export class Sound {
       case 'kick': this.tone(150 + p * 3, 45, 0.13, Math.min(0.9, 0.18 + p * 0.028)); this.burst(1700, 0.05, Math.min(0.5, p * 0.016)); break;
       case 'touch': this.tone(170, 80, 0.06, Math.min(0.2, 0.05 + p * 0.012)); break;
       case 'bounce': this.tone(120, 55, 0.09, Math.min(0.35, p * 0.03)); break;
+      case 'splash': this.burst(900, 0.28, Math.min(0.45, 0.1 + p * 0.025), 0.01); this.burst(2600, 0.16, Math.min(0.25, p * 0.016)); break;
       case 'post': this.tone(880, 860, 0.7, 0.35, 'triangle'); this.tone(2210, 2190, 0.4, 0.12); this.burst(700, 1.3, 0.35, 0.12); break;
       case 'save': case 'catch': this.tone(220, 90, 0.1, 0.35); if (e.kind === 'save') this.burst(620, 1.4, 0.4, 0.1); break;
       case 'tackle': this.burst(420, 0.16, 0.3); this.tone(130, 60, 0.1, 0.3); break;

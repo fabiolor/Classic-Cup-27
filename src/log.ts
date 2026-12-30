@@ -5,7 +5,7 @@ import { RULES, STATS, Sheet } from './sim/sheet';
 export interface Entry {
   at: string; rules: number; level: string; trial: boolean; rerolls: number; changed?: boolean; // changed: characteristics altered during play, so it proves nothing about them
   mine: number[]; theirs: number[]; // in the order of STATS
-  score: [number, number]; shots: [number, number]; onTarget: [number, number]; steals: [number, number]; possession: number; passes: number;
+  score: [number, number]; shots: [number, number]; onTarget: [number, number]; steals: [number, number]; possession: number; passes: number; weather?: string; referee?: string;
 }
 const KEY = 'coppa-del-caso-partite', MAX = 1000;
 let memory: Entry[] = []; // where storage is refused the log lasts as long as the page
@@ -30,7 +30,7 @@ export function add(m: Match, sheets: [Sheet, Sheet], trial: boolean, rerolls: n
     rules: RULES, level: m.level.name, trial, rerolls, changed,
     mine: STATS.map((k) => sheets[0][k]), theirs: STATS.map((k) => sheets[1][k]),
     score: [...m.score], shots: [a.shots, b.shots], onTarget: [a.onTarget, b.onTarget], steals: [a.steals, b.steals],
-    possession: Math.round((100 * a.possession) / (a.possession + b.possession || 1)), passes: Math.round((100 * a.passesOk) / (a.passes || 1)),
+    possession: Math.round((100 * a.possession) / (a.possession + b.possession || 1)), passes: Math.round((100 * a.passesOk) / (a.passes || 1)), weather: m.weather.plan, referee: m.referee.kind,
   };
   save([...all(), e].slice(-MAX));
 }
@@ -43,6 +43,6 @@ export function average(v: Entry[], stat: number, lo: number, hi: number) {
 
 export function csv(v: Entry[]) {
   const s = (p: string) => STATS.map((k) => `${p}_${k}`);
-  const head = ['at', 'rules', 'level', 'trial', 'rerolls', ...s('mine'), ...s('theirs'), 'goals', 'conceded', 'shots', 'shots_against', 'on_target', 'on_target_against', 'steals', 'steals_against', 'possession', 'passes_ok', 'changed'];
-  return [head, ...v.map((e) => [e.at, e.rules, e.level, +e.trial, e.rerolls, ...e.mine, ...e.theirs, ...e.score, ...e.shots, ...e.onTarget, ...e.steals, e.possession, e.passes, +!!e.changed])].map((r) => r.join(',')).join('\n');
+  const head = ['at', 'rules', 'level', 'trial', 'rerolls', ...s('mine'), ...s('theirs'), 'goals', 'conceded', 'shots', 'shots_against', 'on_target', 'on_target_against', 'steals', 'steals_against', 'possession', 'passes_ok', 'changed', 'weather', 'referee'];
+  return [head, ...v.map((e) => [e.at, e.rules, e.level, +e.trial, e.rerolls, ...e.mine, ...e.theirs, ...e.score, ...e.shots, ...e.onTarget, ...e.steals, e.possession, e.passes, +!!e.changed, e.weather ?? 'sun', e.referee ?? 'normal'])].map((r) => r.join(',')).join('\n');
 }

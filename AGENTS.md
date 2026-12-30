@@ -25,7 +25,7 @@ Prima di consegnare devono passare `npm test` e `npm run build`.
 ## Regole del codice
 
 - `src/sim` non usa DOM, Three.js, `Math.random` né l'orologio. Passo fisso a 120 Hz, tutto riproducibile dal seme.
-- Uccelli e arbitro hanno un generatore casuale proprio, per non alterare quello della partita (`m.rand`).
+- Uccelli, arbitro e meteo hanno un generatore casuale proprio, per non alterare quello della partita (`m.rand`).
 - La simulazione comunica con grafica e suoni solo tramite `match.events` e il suo stato. La grafica non la modifica mai.
 - Assi: `x` lunghezza (la squadra 0 attacca verso +x), `z` larghezza (+z verso la telecamera), `y` altezza. Metri e secondi.
 - I valori da tarare stanno in costanti con nome (`constants.ts`, `sheet.ts`, `REF`, `FLOCK`, `LEVELS`), non sparsi.
@@ -39,4 +39,4 @@ Prima di consegnare devono passare `npm test` e `npm run build`.
 - La grafica si controlla guardando immagini del gioco vero, non solo i test.
 - I controlli stanno su quattro tasti in fila (H J K L), a coppie attacco/difesa. Non aggiungerne altri.
 - Personaggi, nomi, marchi e sponsor sono originali: niente di SNK, FIFA, Inazuma Eleven o giocatori reali.
-- Il meteo agirà sulla palla, non sulla corsa dei giocatori.
+- Il meteo agisce sulla palla, non sulla corsa dei giocatori.

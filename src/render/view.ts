@@ -7,6 +7,7 @@ import type { Aim } from '../sim/types';
 import { Figure, Kit, Squad } from './figure';
 import { Aviary } from './aviary';
 import { Effects } from './fx';
+import { Fall, Mirror, Tracks, layGround, wet } from './ground';
 import { setSun, sun as light } from './light';
 import { ink, lineMaterial } from './toon';
 import { Stadium, ballMesh } from './stadium';
@@ -16,6 +17,8 @@ export const KITS: { name: string; code: string; css: string; kit: Kit; gk: Kit 
   { name: 'Spagna', code: 'SPA', css: '#d7202f', kit: { shirt: 0xd7202f, shorts: 0x17234d, socks: 0x17234d, trim: 0xffd034 }, gk: { shirt: 0x35c9a5, shorts: 0x15181d, socks: 0x35c9a5, trim: 0x15181d } },
 ];
 
+const ORANGE = 0xff7a14; // the ball, in the snow
+const STRIDE = 0.72; // metres between footprints
 const BALL_SIZE = 1.18; // drawn a little larger than it plays
 
 interface Snap { p: number[][]; b: number[]; }
@@ -47,7 +50,8 @@ export class View {
   private anchor = { x: 0, z: 0, d: 1 };
   private shake = 0;
   private aviary: Aviary | null = null;
-  private fx = new Effects();
+  private fx = new Effects(); private mirror = new Mirror(); private tracks = new Tracks(); private fall = new Fall();
+  private look = new THREE.Vector3(); private steps: { x: number; z: number; s: number }[] = []; private trail = { x: 0, z: 0 };
   private was: { act: string; next: number }[] = [];
   match!: Match;
 
@@ -62,7 +66,7 @@ export class View {
     sun.shadow.mapSize.set(Math.min(4096, this.renderer.capabilities.maxTextureSize), Math.min(4096, this.renderer.capabilities.maxTextureSize));
     Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 32, bottom: -32, near: 1, far: 150 });
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-    this.scene.add(sun, sun.target, this.stadium.group, this.ball, this.fx.group);
+    this.scene.add(sun, sun.target, this.stadium.group, this.ball, this.fx.group, this.fall.group);
 
     this.ball.add(new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 20, 14), lineMaterial(0x111111, 1.25)));
     this.ball.scale.setScalar(BALL_SIZE);
@@ -103,7 +107,7 @@ export class View {
     const w = innerWidth, h = innerHeight;
     this.renderer.setPixelRatio(clamp(devicePixelRatio, 1.5, 2) * this.sharp);
     this.renderer.setSize(w, h, false);
-    this.renderer.getDrawingBufferSize(ink.res.value);
+    this.renderer.getDrawingBufferSize(ink.res.value); this.mirror.resize(ink.res.value.x, ink.res.value.y);
     this.cam.aspect = w / h;
   }
 
@@ -114,6 +118,11 @@ export class View {
     this.aviary = new Aviary(m); this.scene.add(this.aviary.group);
     const squad = (this.squad = new Squad());
     this.match = m;
+    const w = m.weather, soft = w.plan === 'snow' || w.plan === 'rain-mud';
+    layGround(w); this.tracks.reset(soft);
+    (this.ball.material as THREE.ShaderMaterial).uniforms.uColor.value.set(w.plan === 'snow' ? ORANGE : 0xffffff);
+    this.fx.ground = (x, z) => { const k = w.surface(x, z).kind; return k === 'grass' && w.wet > 0.3 ? 'wet' : k; };
+    this.steps = [...m.players, m.referee.p].map((p) => ({ x: p.x, z: p.z, s: 1 }));
     this.figs = m.players.map((p) => new Figure(p, p.gk ? KITS[p.team].gk : KITS[p.team].kit, squad));
     squad.build();
     this.scene.add(squad.group);
@@ -170,13 +179,47 @@ export class View {
       this.target.position.set(r.x, 0.035, r.z); this.target.rotation.z = this.time * 1.5;
     }
     this.drawAim(m, m.aim);
+    this.climate(m, sdt);
     this.camera(m, bx, bz, dt);
     this.sun.target.position.set(this.focus.x, 0, this.focus.z * 0.5);
-    setSun(clamp((m.half - 1 + m.time / m.halfSeconds) / 2, 0, 1));
-    this.sun.position.copy(this.sun.target.position).addScaledVector(light.uSun.value, 75);
+    setSun(clamp((m.half - 1 + m.time / m.halfSeconds) / 2, 0, 1), m.weather.rain, m.weather.snow);
+    this.stadium.lights(light.uGrey.value * 0.9);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(light.uKey.value, 75);
     this.stadium.update(this.time, dt, this.ball.position, m.birds.flock.find((b) => !b.gone));
-    if (draw) this.renderer.render(this.scene, this.cam);
+    this.fall.update(this.look);
+    this.tracks.flush(this.renderer, sdt);
+    if (!draw) return;
+    if (wet.uWet.value + wet.uIce.value + wet.uMud.value > 0) this.mirror.render(this.renderer, this.scene, this.cam, this.look, [this.stadium.floor, this.fall.group, this.marker, this.ring, this.target, this.reticle, this.dots]);
+    this.renderer.render(this.scene, this.cam);
   }
+
+  /** Weather on the ground: uniforms, footprints, and what boots and ball throw up. */
+  private climate(m: Match, dt: number) {
+    const w = m.weather;
+    wet.uRain.value = w.rain; wet.uWet.value = w.wet; wet.uMud.value = w.mud; wet.uIce.value = w.ice; wet.uSnow.value = w.snow; wet.uT.value += dt;
+    if (dt <= 0 || w.plan === 'sun') return;
+    const soft = (k: string) => k === 'snow' || k === 'mud';
+    [...m.players, m.referee.p].forEach((p, i) => {
+      const q = this.steps[i], d = hyp(p.x - q.x, p.z - q.z);
+      if (d < STRIDE) return;
+      q.x = p.x; q.z = p.z; q.s = -q.s;
+      if (d > 2 || p.y > 0.05) return; // moved by a restart, not on foot
+      const v = hyp(p.vx, p.vz) || 1, dx = p.vx / v, dz = p.vz / v, x = p.x - dz * 0.13 * q.s, z = p.z + dx * 0.13 * q.s, on = w.surface(x, z).kind;
+      if (soft(on)) this.tracks.add(x, z, Math.atan2(dz, dx), 0.42, true);
+      if (on === 'water') this.fx.splash(x, z, dx, dz, 5, clamp(v / 6, 0.5, 1.2));
+      else if (on === 'mud') { if (v > 4) this.fx.splash(x, z, -dx, -dz, 2, 0.8, true); }
+      else if (on === 'snow') { if (v > 5) for (let k = 0; k < 2; k++) this.fx.add('powder', x, 0.08, z, { v: [-dx * 1.4 + Math.random() - 0.5, 1 + Math.random(), -dz * 1.4 + Math.random() - 0.5], size: 0.1 + Math.random() * 0.12, life: 0.35, g: 6 }); }
+      if ((w.snow > 0 || w.ice > 0.5) && v < 5 && Math.random() < 0.25) this.fx.add('breath', p.x + dx * 0.45, 1.6, p.z + dz * 0.45, { v: [p.vx * 0.7, 0.3, p.vz * 0.7], size: 0.26, life: 0.6 }); // cold air
+    });
+    const b = m.ball.p, t = this.trail, d = hyp(b.x - t.x, b.z - t.z);
+    if (b.y < 0.2 && d > 0.09 && soft(w.surface(b.x, b.z).kind)) {
+      const n = d > 1.5 ? 1 : Math.ceil(d / 0.12);
+      for (let i = 1; i <= n; i++) this.tracks.add(lerp(b.x, t.x, (i - 1) / n), lerp(b.z, t.z, (i - 1) / n), 0, 0.3, false);
+      t.x = b.x; t.z = b.z;
+    } else if (b.y >= 0.2) { t.x = b.x; t.z = b.z; }
+  }
+  /** The ball goes into a puddle. */
+  splash(power: number) { const b = this.match.ball, k = clamp(power / 12, 0.4, 1.5); this.fx.splash(b.p.x, b.p.z, b.v.x * 0.12, b.v.z * 0.12, Math.round(6 + 8 * k), 0.7 + k * 0.6); }
 
   /** A shot has just left the boot. */
   struck(aimed: boolean) { this.fx.strike(this.match.ball.p, aimed); if (aimed) this.shake = Math.max(this.shake, 0.35); }
@@ -277,6 +320,6 @@ export class View {
     if (this.shake) this.cam.position.y += Math.sin(this.time * 60) * this.shake * 0.12;
     this.cam.fov = lerp(34, 46, k);
     this.cam.updateProjectionMatrix();
-    this.cam.lookAt(look);
+    this.cam.lookAt(look); this.look.copy(look);
   }
 }

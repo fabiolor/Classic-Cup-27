@@ -7,7 +7,7 @@ import { Input, noInput, LEVELS } from '../src/sim/types';
 
 /** Open play with player 3 on the ball and everybody else parked far away. */
 function setup(x = 0, z = 0, seed = 7) {
-  const m = new Match({ human: [true, false], seed });
+  const m = new Match({ weather: 'sun', human: [true, false], seed });
   m.piece = null;
   const p = m.players[3];
   for (const q of m.players) if (q !== p) { q.x = -40; q.z = -20 + (q.id % TEAM) * 4; }
@@ -241,7 +241,7 @@ describe('player attributes', () => {
 
 describe('kick-off', () => {
   for (const team of [0, 1] as const) it(`keeps both teams in their own half until it is taken (team ${team})`, () => {
-    const m = new Match({ human: [true, false], seed: 4 });
+    const m = new Match({ weather: 'sun', human: [true, false], seed: 4 });
     m.place('kickoff', team, 0, 0);
     let taken = false;
     // The human pushes forward all the while and never takes it himself.
@@ -260,7 +260,7 @@ describe('kick-off', () => {
 
 describe('building from the back', () => {
   const kickoff = (dir: Partial<Input>, seed: number) => {
-    const m = new Match({ human: [true, false], seed, level: LEVELS[0] });
+    const m = new Match({ weather: 'sun', human: [true, false], seed, level: LEVELS[0] });
     let first = -1, got = 0, kept = 0;
     steps(m, 0.5 + seed * 0.05, dir); steps(m, 0.07, { ...dir, pass: true }); steps(m, 0.06, dir);
     steps(m, 4, { mx: 1 }, () => {
@@ -281,7 +281,7 @@ describe('high balls', () => {
   it('are brought down, not headed back and forth', () => {
     let heads = 0, rallies = 0;
     for (let seed = 1; seed <= 2; seed++) {
-      const m = new Match({ human: [false, false], seed, halfSeconds: 45 });
+      const m = new Match({ weather: 'sun', human: [false, false], seed, halfSeconds: 45 });
       let air = false;
       while (m.phase !== 'end') {
         m.step();
@@ -330,11 +330,11 @@ describe('aimed shot', () => {
 
 describe('match', () => {
   it('is reproducible from its seed and always finishes', () => {
-    const play = () => { const m = new Match({ human: [false, false], seed: 5, halfSeconds: 25 }); let n = 0; while (m.phase !== 'end' && n++ < 20000) m.step(); return [m.phase, ...m.score, m.ball.p.x]; };
+    const play = () => { const m = new Match({ weather: 'sun', human: [false, false], seed: 5, halfSeconds: 25 }); let n = 0; while (m.phase !== 'end' && n++ < 20000) m.step(); return [m.phase, ...m.score, m.ball.p.x]; };
     const a = play(); expect(a[0]).toBe('end'); expect(play()).toEqual(a);
   });
   it('keeps going when the human does nothing', () => {
-    const m = new Match({ human: [true, false], seed: 3, halfSeconds: 30 });
+    const m = new Match({ weather: 'sun', human: [true, false], seed: 3, halfSeconds: 30 });
     let n = 0; while (m.phase !== 'end' && n++ < 20000) m.step([noInput(), null]);
     expect(m.phase).toBe('end');
     for (const p of m.players) expect(Math.abs(p.x)).toBeLessThanOrEqual(PITCH.hx + 2);
@@ -344,7 +344,7 @@ describe('match', () => {
 describe('waiting for the kick-off', () => {
   it('nobody runs on the spot', () => {
     for (const seed of [5, 6, 7]) {
-      const m = new Match({ human: [true, false], seed });
+      const m = new Match({ weather: 'sun', human: [true, false], seed });
       let was = m.players.map((p) => ({ x: p.x, z: p.z }));
       for (let i = 1; i <= 480; i++) {
         m.step([noInput(), null]);
@@ -361,7 +361,7 @@ describe('standing on the ball', () => {
     for (const level of LEVELS) {
       let lost = 0;
       for (let seed = 1; seed <= 12; seed++) {
-        const m = new Match({ human: [true, false], seed, level }), p = m.players[3];
+        const m = new Match({ weather: 'sun', human: [true, false], seed, level }), p = m.players[3];
         for (let t = 0; t < 1.5; t += DT) m.step([noInput(), null]);
         m.piece = null; p.x = 0; p.z = 0; p.vx = p.vz = 0; p.kick = null;
         m.ball.p = v3(0.5, 0.13, 0); m.ball.v = v3(); m.owner = 3;

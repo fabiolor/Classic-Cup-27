@@ -1,13 +1,14 @@
 import { AIM, CIRCLE, DASH, DAWDLE, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
 import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, solveShot, stepBall } from './ball';
 import { Birds } from './birds';
+import { Plan, Weather } from './weather';
 import { RefKind, Referee, rollFacing, rollSpeed } from './referee';
 import { V3, clamp, dist, hyp, lerp, rng, segDist, smooth, turnTo, v3, wrap } from './math';
 import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind, Player, Stats, noInput } from './types';
 import { home, runAI } from './ai';
 import { SQUAD, burstChance, rideChance } from './attrs';
 import { Sheet, WORTH, even, over, shape } from './sheet';
-import { PassPlan, margin, passSpeed, planPass, runDir } from './passing';
+import { Lane, PassPlan, margin, passSpeed, planPass, runDir } from './passing';
 
 export const dirOf = (team: 0 | 1) => (team === 0 ? 1 : -1);
 const newStats = (): Stats => ({ shots: 0, onTarget: 0, goals: 0, passes: 0, passesOk: 0, skills: 0, steals: 0, possession: 0, headers: 0, fouls: 0, crosses: 0, volleys: 0 });
@@ -18,7 +19,7 @@ const flightTime = (L: number) => 0.45 + Math.sqrt(L) * 0.27;
 const KICKOFF_LINE = 0.5;
 const LOCKED: ActKind[] = ['stumble', 'slide', 'dive', 'throw'];
 
-export interface MatchOptions { human?: [boolean, boolean]; level?: Level; seed?: number; halfSeconds?: number; sheets?: [Sheet, Sheet]; referee?: RefKind }
+export interface MatchOptions { human?: [boolean, boolean]; level?: Level; seed?: number; halfSeconds?: number; sheets?: [Sheet, Sheet]; referee?: RefKind; weather?: Plan }
 
 export class Match {
   players: Player[] = [];
@@ -54,10 +55,12 @@ export class Match {
   rand: () => number;
   halfSeconds: number;
   birds: Birds;
+  weather: Weather;
   referee: Referee;
   scorer = -1;
 
   next: { kind: PieceKind; team: 0 | 1; x: number; z: number } | null = null;
+  private soaked = false; // the ball was in a puddle a moment ago
   private again = [0, 0]; // a dash asked for a moment too early
   private prev: [Input, Input] = [noInput(), noInput()];
   private hold: [number, number] = [-1, -1];
@@ -71,7 +74,7 @@ export class Match {
     this.sheets = o.sheets ?? [even(), even()];
     this.level = o.level ?? LEVELS[1];
     this.rand = rng(o.seed ?? 1);
-    this.birds = new Birds(o.seed ?? 1);
+    this.birds = new Birds(o.seed ?? 1); this.weather = new Weather(o.seed ?? 1, o.weather);
     this.halfSeconds = o.halfSeconds ?? HALF_SECONDS;
     for (let i = 0; i < TEAM * 2; i++) {
       this.players.push({
@@ -98,6 +101,9 @@ export class Match {
   goalDist(p: { x: number; z: number }, team: 0 | 1) { return hyp(PITCH.hx * dirOf(team) - p.x, p.z); }
   busy(p: Player) { return p.act.kind !== 'none' && (LOCKED.includes(p.act.kind) || p.kick !== null || p.act.t < p.act.dur * 0.6); }
 
+  /** The ground a pass would cross, for whoever plans it. */
+  lane: Lane = (ax, az, bx, bz) => this.weather.lane(ax, az, bx, bz);
+
   /** New characteristics, even in the middle of play: they count from the next tick. */
   tune(sheets: [Sheet, Sheet]) {
     this.sheets = [{ ...sheets[0] }, { ...sheets[1] }];
@@ -121,6 +127,7 @@ export class Match {
     this.tick++;
     if (this.phase === 'end') return;
     this.runPhase(dt);
+    if (this.weather.step((this.half - 1) * this.halfSeconds + Math.min(this.time, this.halfSeconds), this.halfSeconds * 2)) this.emit('weather', { text: this.weather.plan });
     if (this.tick % 10 === 0 || !this.path.length) this.predict();
     for (const p of this.players) { p.wx = 0; p.wz = 0; }
     this.pickActive(dt);
@@ -145,7 +152,7 @@ export class Match {
     this.referee.step(this, dt);
     const empty = !this.birds.flock.length;
     const next = this.next?.kind ?? this.piece?.kind;
-    this.birds.step(dt, live, this.ball.p, this.next, next === 'goalkick' || next === 'corner' || next === 'keeper');
+    this.birds.step(dt, live, this.ball.p, this.next, next === 'goalkick' || next === 'corner' || next === 'keeper', this.weather.sunny);
     if (empty && this.birds.flock.length) this.emit('flock');
     if (live && !this.piece && this.owner < 0 && this.birds.strike(this.ball)) {
       this.emit('bird', { power: hyp(this.ball.v.x, this.ball.v.y, this.ball.v.z) });
@@ -184,7 +191,7 @@ export class Match {
     const b = cloneBall(this.ball);
     for (let i = 0; i <= 30; i++) {
       this.path.push({ ...b.p });
-      for (let k = 0; k < 6; k++) stepBall(b, 1 / 60);
+      for (let k = 0; k < 6; k++) stepBall(b, 1 / 60, this.weather.surface(b.p.x, b.p.z));
     }
   }
 
@@ -375,7 +382,7 @@ export class Match {
   }
 
   /** Plan of a ground pass to `mate`, for the AI and for the on-pitch preview. */
-  plan(p: Player, mate: Player): PassPlan { return planPass(this.players, this.piece ? this.piece : this.ball.p, mate); }
+  plan(p: Player, mate: Player): PassPlan { return planPass(this.players, this.piece ? this.piece : this.ball.p, mate, undefined, this.lane); }
 
   /** Desired velocity for whoever a pass is meant for. A forward pass is met in stride. */
   receive(p: Player) {
@@ -604,7 +611,7 @@ export class Match {
       else {
         // In the box the ball is hung up for him; elsewhere it drops into his run.
         const box = this.goalDist(mate!, p.team) < 17;
-        const plan = planPass(this.players, from, mate!, box ? () => 0.45 : flightTime);
+        const plan = planPass(this.players, from, mate!, box ? () => 0.45 : flightTime, this.lane);
         tx = plan.x; tz = plan.z;
         if (plan.run && !box) this.meeting = { x: tx, z: tz, at: this.tick + plan.time / DT };
         this.receiver = mate!.id;
@@ -622,11 +629,11 @@ export class Match {
       this.emit('kick', { power: hyp(b.v.x, b.v.y, b.v.z) });
       return;
     }
-    let nx = k.dx, nz = k.dz, L = 11, extra = 0;
+    let nx = k.dx, nz = k.dz, L = 11, extra = 0, roll = this.lane(from.x, from.z, from.x + k.dx * 11, from.z + k.dz * 11).roll;
     const head = p.act.kind === 'header';
     if (mate) {
-      const plan = planPass(this.players, from, mate);
-      extra = plan.extra;
+      const plan = planPass(this.players, from, mate, undefined, this.lane);
+      extra = plan.extra; roll = plan.roll;
       const tx = plan.x, tz = plan.z;
       if (plan.run && !head) this.meeting = { x: tx, z: tz, at: this.tick + plan.time / DT };
       L = hyp(tx - from.x, tz - from.z) || 1;
@@ -649,7 +656,7 @@ export class Match {
       b.v = v3(nx * sp, 1.2, nz * sp); b.w = v3();
       this.emit('kick', { power: 6 });
     } else {
-      const sp = passSpeed(L, extra);
+      const sp = passSpeed(L, extra, roll);
       b.v = v3(nx * sp, 0, nz * sp); b.w = rollingSpin(b.v);
       this.emit('kick', { power: sp * 0.7 });
     }
@@ -828,7 +835,11 @@ export class Match {
     }
     if (o && this.phase === 'play') this.dribble(o);
     const prev = { ...b.p };
-    const hit = stepBall(b, dt);
+    const on = this.weather.surface(b.p.x, b.p.z), hit = stepBall(b, dt, on);
+    // Into the water: once on the way in, and at every bounce.
+    const wet = on.kind === 'water' && b.p.y < 0.2, fast = hyp(b.v.x, b.v.z);
+    if (wet && (hit > 1.5 || (!this.soaked && fast > 2.5))) this.emit('splash', { power: Math.max(hit, fast) });
+    this.soaked = wet;
     if (hit > 1.5) this.emit('bounce', { power: hit });
     const post = collideGoals(b, prev);
     if (post > 2) this.emit('post', { power: post });

@@ -9,7 +9,7 @@ export type Sheet = Record<Stat, number>;
 export const TOP = 5;
 export const POINTS = 15; // the same total for both sides: an average of 3 leaves room for real strengths and weaknesses
 export const REROLLS = 3;
-export const RULES = 1; // raise it whenever WORTH, GAIN, LOSS or the duels change: logged matches of different rules do not mix
+export const RULES = 2; // raise it whenever WORTH, GAIN, LOSS or the duels change: logged matches of different rules do not mix
 const MID = 3; // a team of straight 3s plays exactly as the squad's own attributes say
 
 export const even = (): Sheet => ({ attack: MID, defence: MID, pace: MID, teamwork: MID, technique: MID });

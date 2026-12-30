@@ -7,7 +7,7 @@ import { RefKind, REFS } from '../src/sim/referee';
 
 /** Referee alone in midfield, facing +x, with everybody else out of the way. */
 function alone(seed = 3, referee: RefKind = 'normal') {
-  const m = new Match({ human: [false, false], seed, referee }), r = m.referee.p;
+  const m = new Match({ weather: 'sun', human: [false, false], seed, referee }), r = m.referee.p;
   m.piece = null; m.owner = -1;
   for (const q of m.players) { q.x = -40; q.z = -22 + q.id * 2; }
   Object.assign(r, { x: 0, z: 0, vx: 0, vz: 0, facing: 0 });
@@ -29,7 +29,7 @@ describe('referee', () => {
     expect(min).toBeGreaterThan(2.5);
   });
   it('keeps up with play without standing on the ball', () => {
-    const m = new Match({ human: [false, false], seed: 11, referee: 'normal' }); let sum = 0, n = 0;
+    const m = new Match({ weather: 'sun', human: [false, false], seed: 11, referee: 'normal' }); let sum = 0, n = 0;
     for (let i = 0; i < 120 * 90; i++) {
       m.step(); const r = m.referee.p;
       expect(Math.abs(r.x)).toBeLessThan(PITCH.hx + 2);
@@ -73,7 +73,7 @@ describe('referee', () => {
 describe('kinds of referee', () => {
   it('draws one for each match, all three about as often, without touching anything else', () => {
     const n: Record<string, number> = {};
-    for (let s = 1; s <= 300; s++) { const k = new Match({ seed: s }).referee.kind; n[k] = (n[k] ?? 0) + 1; }
+    for (let s = 1; s <= 300; s++) { const k = new Match({ weather: 'sun', seed: s }).referee.kind; n[k] = (n[k] ?? 0) + 1; }
     for (const k of Object.keys(REFS)) expect(n[k]).toBeGreaterThan(70);
   });
   it('the fit one outruns any player, the fat one none', () => {
@@ -93,7 +93,7 @@ describe('kinds of referee', () => {
 });
 
 it('the flock clears the stands at both ends', () => {
-  const m = new Match({ human: [false, false], seed: 4 }); m.birds.launch(0);
+  const m = new Match({ weather: 'sun', human: [false, false], seed: 4 }); m.birds.launch(0);
   let low = 99, high = 0;
   for (let t = 0; t < 18; t += DT) {
     m.birds.step(DT, false, m.ball.p, null, false);
