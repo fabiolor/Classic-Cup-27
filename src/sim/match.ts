@@ -620,6 +620,7 @@ export class Match {
 
   private movePlayers(dt: number) {
     const b = this.ball;
+    const from = this.piece ? this.players.map((p) => ({ x: p.x, z: p.z })) : null;
     for (const p of this.players) {
       const a = p.act;
       const cpu = this.human[(1 - p.team) as 0 | 1] && !this.human[p.team];
@@ -710,6 +711,11 @@ export class Match {
       if (q.team === this.piece.team || q.gk) continue;
       const d = dist(q, this.piece), r = this.piece.kind === 'keeper' ? 6 : 4.5;
       if (d < r && d > 0.01) { q.x += ((q.x - this.piece.x) / d) * 7 * dt; q.z += ((q.z - this.piece.z) / d) * 7 * dt; }
+    }
+    // Whoever is held back by these limits is standing, not running on the spot.
+    if (from) for (const p of this.players) {
+      const o = from[p.id], rx = (p.x - o.x) / dt, rz = (p.z - o.z) / dt;
+      if (hyp(rx, rz) < hyp(p.vx, p.vz) - 0.05) { p.vx = rx; p.vz = rz; }
     }
   }
 

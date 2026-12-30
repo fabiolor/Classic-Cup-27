@@ -340,3 +340,18 @@ describe('match', () => {
     for (const p of m.players) expect(Math.abs(p.x)).toBeLessThanOrEqual(PITCH.hx + 2);
   });
 });
+
+describe('waiting for the kick-off', () => {
+  it('nobody runs on the spot', () => {
+    for (const seed of [5, 6, 7]) {
+      const m = new Match({ human: [true, false], seed });
+      let was = m.players.map((p) => ({ x: p.x, z: p.z }));
+      for (let i = 1; i <= 480; i++) {
+        m.step([noInput(), null]);
+        if (i % 60) continue;
+        for (const p of m.players) if (i > 60 && dist(p, was[p.id]) < 0.1) expect(hyp(p.vx, p.vz), `player ${p.id}`).toBeLessThan(1);
+        was = m.players.map((p) => ({ x: p.x, z: p.z }));
+      }
+    }
+  });
+});
