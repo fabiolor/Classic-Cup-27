@@ -4,7 +4,7 @@ import { cloneBall, flightStep, solveShot } from '../sim/ball';
 import { clamp, hyp, lerp, smooth, v3, wrap } from '../sim/math';
 import { Match, dirOf } from '../sim/match';
 import type { Aim } from '../sim/types';
-import { Figure, Kit, Squad } from './figure';
+import { Figure, Kit, Soil, Squad } from './figure';
 import { Aviary } from './aviary';
 import { Effects } from './fx';
 import { Fall, Mirror, Tracks, layGround, wet } from './ground';
@@ -19,6 +19,8 @@ export const KITS: { name: string; code: string; css: string; kit: Kit; gk: Kit 
 
 const ORANGE = 0xff7a14; // the ball, in the snow
 const STRIDE = 0.72; // metres between footprints
+/** How fast mud sticks: per step taken in it, per second spent sliding or lying in it. */
+const MUDDY = { step: 0.007, slide: 1.2, fall: 0.6 };
 const BALL_SIZE = 1.18; // drawn a little larger than it plays
 
 interface Snap { p: number[][]; b: number[]; }
@@ -51,7 +53,7 @@ export class View {
   private shake = 0;
   private aviary: Aviary | null = null;
   private fx = new Effects(); private mirror = new Mirror(); private tracks = new Tracks(); private fall = new Fall();
-  private look = new THREE.Vector3(); private steps: { x: number; z: number; s: number }[] = []; private trail = { x: 0, z: 0 };
+  private look = new THREE.Vector3(); private steps: { x: number; z: number; s: number; soil: Soil }[] = []; private trail = { x: 0, z: 0 };
   private was: { act: string; next: number }[] = [];
   match!: Match;
 
@@ -122,7 +124,7 @@ export class View {
     layGround(w); this.tracks.reset(soft);
     (this.ball.material as THREE.ShaderMaterial).uniforms.uColor.value.set(w.plan === 'snow' ? ORANGE : 0xffffff);
     this.fx.ground = (x, z) => { const k = w.surface(x, z).kind; return k === 'grass' && w.wet > 0.3 ? 'wet' : k; };
-    this.steps = [...m.players, m.referee.p].map((p) => ({ x: p.x, z: p.z, s: 1 }));
+    this.steps = [...m.players, m.referee.p].map((p) => ({ x: p.x, z: p.z, s: 1, soil: { run: 0, slide: 0, fall: 0 } }));
     this.figs = m.players.map((p) => new Figure(p, p.gk ? KITS[p.team].gk : KITS[p.team].kit, squad));
     squad.build();
     this.scene.add(squad.group);
@@ -201,10 +203,13 @@ export class View {
     const soft = (k: string) => k === 'snow' || k === 'mud';
     [...m.players, m.referee.p].forEach((p, i) => {
       const q = this.steps[i], d = hyp(p.x - q.x, p.z - q.z);
+      const k = p.act.kind, floor = k === 'slide' ? 'slide' : k === 'dive' || k === 'stumble' || k === 'roll' || k === 'ko' ? 'fall' : null, fig = this.figs[i] ?? this.aviary!.judge;
+      if (floor && p.y < 0.3 && w.surface(p.x, p.z).kind === 'mud') { q.soil[floor] += (1 - q.soil[floor]) * (1 - Math.exp(-MUDDY[floor] * dt)); fig.soil(q.soil); }
       if (d < STRIDE) return;
       q.x = p.x; q.z = p.z; q.s = -q.s;
       if (d > 2 || p.y > 0.05) return; // moved by a restart, not on foot
       const v = hyp(p.vx, p.vz) || 1, dx = p.vx / v, dz = p.vz / v, x = p.x - dz * 0.13 * q.s, z = p.z + dx * 0.13 * q.s, on = w.surface(x, z).kind;
+      if (on === 'mud') { q.soil.run += (1 - q.soil.run) * MUDDY.step * clamp(v / 5, 0.4, 1.5); fig.soil(q.soil); }
       if (soft(on)) this.tracks.add(x, z, Math.atan2(dz, dx), 0.42, true);
       if (on === 'water') this.fx.splash(x, z, dx, dz, 5, clamp(v / 6, 0.5, 1.2));
       else if (on === 'mud') { if (v > 4) this.fx.splash(x, z, -dx, -dz, 2, 0.8, true); }

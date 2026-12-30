@@ -7,6 +7,14 @@ import { Faces, HAIRS, HAIR_COLORS, Mood, SKINS, celMaterial, headGeo, lineMater
 /** Seconds a drawing is held: about 13 drawings a second. */
 const HOLD = 0.075;
 
+/** How dirty someone is, 0 to 1: from running through mud, from sliding, from ending up flat in it. */
+export interface Soil { run: number; slide: number; fall: number }
+/** Share of each kind that reaches a part of the body. Shirts never disappear: teams must stay readable. */
+const REACH: Record<string, [run: number, slide: number, fall: number]> = {
+  boot: [1, 0.8, 0.5], shin: [0.75, 0.7, 0.5], band: [0.6, 0.7, 0.5], knee: [0.6, 0.8, 0.6], thigh: [0.42, 0.8, 0.5], short: [0.3, 0.8, 0.55], hipj: [0.3, 0.8, 0.55], seat: [0.3, 0.9, 0.6], hips: [0.25, 0.7, 0.5],
+  torso: [0.12, 0.3, 0.5], belly: [0.12, 0.25, 0.5], num: [0.12, 0.3, 0.5], yoke: [0.05, 0.15, 0.45], shoulder: [0, 0.15, 0.45], sleeve: [0, 0.15, 0.45], elbow: [0, 0.4, 0.55], arm: [0, 0.4, 0.5], hand: [0, 0.5, 0.5], head: [0, 0.1, 0.34], hair: [0, 0.05, 0.3],
+};
+
 /**
  * Procedural articulated player. Every joint is a point in the figure's local space
  * (x forward, y up, z right); limbs are meshes stretched between points and legs use two-bone IK,
@@ -64,7 +72,7 @@ export class Squad {
   face(o: THREE.Object3D, mood: () => Mood, eyes: number) { this.heads.push({ o, mood, eyes }); }
 
   private parts = new Map<THREE.BufferGeometry, { o: THREE.Object3D; c: number }[]>();
-  private meshes: { mesh: THREE.InstancedMesh; parts: { o: THREE.Object3D }[] }[] = [];
+  private meshes: { mesh: THREE.InstancedMesh; parts: { o: THREE.Object3D }[]; dirt: THREE.InstancedBufferAttribute }[] = [];
 
   part(g: THREE.BufferGeometry, color: number) {
     const o = new THREE.Object3D();
@@ -74,15 +82,17 @@ export class Squad {
     return o;
   }
   build() {
-    const cloth = celMaterial(), smooth = celMaterial(0xffffff, null, 'smooth'), hair = celMaterial(0xffffff, null, 'hair'), line = lineMaterial(), c = new THREE.Color();
+    const cloth = celMaterial(0xffffff, null, 'cloth', true), smooth = celMaterial(0xffffff, null, 'smooth', true), hair = celMaterial(0xffffff, null, 'hair', true), line = lineMaterial(), c = new THREE.Color();
     for (const [g, parts] of this.parts) {
-      const mesh = new THREE.InstancedMesh(g, g === headGeo ? smooth : HAIRS.includes(g) ? hair : cloth, parts.length);
+      const own = g.clone(), dirt = new THREE.InstancedBufferAttribute(new Float32Array(parts.length * 2), 2); // shapes are shared between squads, mud is not
+      parts.forEach((_, i) => dirt.setY(i, (i * 7.31) % 50)); own.setAttribute('dirt', dirt);
+      const mesh = new THREE.InstancedMesh(own, g === headGeo ? smooth : HAIRS.includes(g) ? hair : cloth, parts.length);
       mesh.castShadow = true; mesh.frustumCulled = false;
       parts.forEach((p, i) => mesh.setColorAt(i, c.set(p.c)));
-      this.meshes.push({ mesh, parts });
+      this.meshes.push({ mesh, parts, dirt });
       this.group.add(mesh);
       // The ink line: the same shape, swollen and seen from the inside.
-      const back = new THREE.InstancedMesh(g, line, parts.length);
+      const back = new THREE.InstancedMesh(own, line, parts.length);
       back.instanceMatrix = mesh.instanceMatrix; back.instanceColor = mesh.instanceColor; back.frustumCulled = false;
       this.group.add(back);
     }
@@ -90,19 +100,20 @@ export class Squad {
   }
   /** Copy the posed skeletons to the GPU buffers. */
   flush() {
-    for (const { mesh, parts } of this.meshes) {
-      for (let i = 0; i < parts.length; i++) mesh.setMatrixAt(i, parts[i].o.matrixWorld);
-      mesh.instanceMatrix.needsUpdate = true;
+    for (const { mesh, parts, dirt } of this.meshes) {
+      for (let i = 0; i < parts.length; i++) { mesh.setMatrixAt(i, parts[i].o.matrixWorld); dirt.setX(i, parts[i].o.userData.dirt ?? 0); }
+      mesh.instanceMatrix.needsUpdate = dirt.needsUpdate = true;
     }
     if (this.faces) { this.heads.forEach((h, i) => this.faces!.set(i, h.mood(), h.eyes)); this.faces.flush(); }
   }
-  dispose() { for (const { mesh } of this.meshes) mesh.dispose(); }
+  dispose() { for (const { mesh } of this.meshes) { mesh.dispose(); mesh.geometry.dispose(); } }
 }
 
 export class Figure {
   root = new THREE.Group();
   private phase = Math.random() * 6;
   private m: Record<string, THREE.Object3D> = {};
+  private print!: THREE.ShaderMaterial;
   private lean = 0;
   private foot = 1; // which foot plays the current touch
   private lastTouch = 9;
@@ -130,7 +141,7 @@ export class Figure {
     add('hair', HAIRS[slot % HAIRS.length], HAIR_COLORS[(slot * 3 + p.team) % HAIR_COLORS.length], head);
     squad.face(head, () => this.mood, slot);
     ball('collar', 0.085, trim).scale.set(1, 0.45, 1.15);
-    const print = celMaterial(0xffffff, numberTexture(back, '#' + trim.toString(16).padStart(6, '0')), 'flat');
+    const print = celMaterial(0xffffff, numberTexture(back, '#' + trim.toString(16).padStart(6, '0')), 'flat', true); this.print = print;
     print.transparent = true; print.polygonOffset = true; print.polygonOffsetFactor = -2;
     this.m.num = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.29), print);
     this.root.add(this.m.num);
@@ -156,6 +167,15 @@ export class Figure {
       ball('boot' + s, 0.098, p.gk ? 0x30343c : [0xff7a1a, 0xf4f6fa, 0x2ad0c8, 0xffe14a][slot % 4]).scale.set(1.7, 0.78, 0.9);
       if (stout) for (const n of ['short', 'thigh', 'shin', 'band', 'arm', 'sleeve', 'cuff']) this.m[n + s].scale.set(1.3, 1, 1.3);
     }
+  }
+
+  /** Mud on the body. */
+  soil(s: Soil) {
+    for (const n in this.m) {
+      const r = REACH[n.replace(/[LR]$/, '')]; if (!r) continue;
+      this.m[n].userData.dirt = clamp(1 - (1 - r[0] * s.run) * (1 - r[1] * s.slide) * (1 - r[2] * s.fall), 0, 0.92);
+    }
+    this.print.uniforms.dirt.value.set(this.m.num.userData.dirt, 3);
   }
 
   /** World position of the head, for sweat and breath. */

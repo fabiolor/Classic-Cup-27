@@ -4,7 +4,7 @@ import { DT, PITCH } from '../src/sim/constants';
 import { v3 } from '../src/sim/math';
 import { Match } from '../src/sim/match';
 import { passSpeed } from '../src/sim/passing';
-import { GROUNDS, PLANS, Plan, WEATHER, Weather } from '../src/sim/weather';
+import { GROUNDS, PLANS, Plan, WEATHER, Weather, forecast } from '../src/sim/weather';
 
 /** Rolls a ball from the origin at `v` m/s for `s` seconds: how far it got and how fast it still is. */
 function roll(on: keyof typeof GROUNDS | undefined, v: number, s: number) {
@@ -36,10 +36,11 @@ describe('ground', () => {
 
 describe('weather', () => {
   it('draws every plan about as often as it should', () => {
-    const n: Record<string, number> = {}, N = 1500;
-    for (let s = 1; s <= N; s++) { const p = new Match({ seed: s * 13 }).weather.plan; n[p] = (n[p] ?? 0) + 1; }
-    for (const k of Object.keys(PLANS) as Plan[]) expect(Math.abs((n[k] ?? 0) / N - PLANS[k] / 100)).toBeLessThan(0.045);
-  }, 30000);
+    const n: Record<string, number> = {}, N = 20000;
+    for (let s = 1; s <= N; s++) { const p = forecast(s * 13); n[p] = (n[p] ?? 0) + 1; }
+    for (const k of Object.keys(PLANS) as Plan[]) expect(Math.abs((n[k] ?? 0) / N - PLANS[k] / 100)).toBeLessThan(0.015);
+    for (let s = 1; s <= 30; s++) expect(new Match({ seed: s * 13 }).weather.plan).toBe(forecast(s * 13));
+  });
   it('changes at most once, says so, and leaves the ground it promised', () => {
     for (const [plan, kind, share] of [['sun-rain', 'water', WEATHER.puddles], ['rain-mud', 'mud', WEATHER.mud], ['rain-ice', 'ice', WEATHER.ice]] as [Plan, string, number][]) {
       const w = new Weather(5, plan); let told = 0;

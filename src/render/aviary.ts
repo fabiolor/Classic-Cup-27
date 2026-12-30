@@ -38,7 +38,7 @@ export class Aviary {
   private flock: Doll[] = []; private beds: Doll[] = [];
   private stretcher = new THREE.Group();
   private medics: { p: Player; f: Figure; a: number }[];
-  private judge: Figure; private dizzy: Doll[] = [];
+  judge: Figure; private dizzy: Doll[] = [];
   private axis = 0; private lift = 0.12;
   private time = 0; private puff = 0; private sweat = 0; private spark = 0;
 

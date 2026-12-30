@@ -25,23 +25,43 @@ const TINT = /* glsl */ `
   #endif
 `;
 
+/** Mud on a surface: how much of it is covered, and a seed so that no two parts are stained alike. */
+const DIRT = /* glsl */ `
+  varying vec2 vDirt;
+  #ifdef USE_INSTANCING
+    attribute vec2 dirt;
+  #else
+    uniform vec2 dirt;
+  #endif
+`;
+
 /** Shared by all materials: which drawing we are on, and the canvas size for constant-width lines. */
 export const ink = { seed: { value: 0 }, res: { value: new THREE.Vector2(1280, 720) } };
 
 /** What a surface is made of: cloth has creases, hair a band of gloss; the ball stays bright even in the shade. */
 export type Surface = 'cloth' | 'smooth' | 'hair' | 'flat' | 'ball';
 
-export const celMaterial = (color = 0xffffff, map: THREE.Texture | null = null, kind: Surface = 'cloth') => new THREE.ShaderMaterial({
+export const celMaterial = (color = 0xffffff, map: THREE.Texture | null = null, kind: Surface = 'cloth', dirty = false) => new THREE.ShaderMaterial({
   toneMapped: false,
-  defines: { ...(map ? { MAP: 1 } : {}), [kind.toUpperCase()]: 1 },
-  uniforms: { uColor: { value: new THREE.Color(color) }, uMap: { value: map }, ...sun },
+  defines: { ...(map ? { MAP: 1 } : {}), [kind.toUpperCase()]: 1, ...(dirty ? { DIRTY: 1 } : {}) },
+  uniforms: { uColor: { value: new THREE.Color(color) }, uMap: { value: map }, dirt: { value: new THREE.Vector2() }, ...sun },
   vertexShader: /* glsl */ `
     uniform vec3 uColor; varying vec3 tint; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying vec3 wp; varying vec3 op;
-    void main() { ${INSTANCE} ${TINT} vUv = uv; vN = wn; op = position * sqrt(sc); wp = (modelMatrix * im * vec4(position, 1.0)).xyz;
+    #ifdef DIRTY
+    ${DIRT}
+    #endif
+    void main() { ${INSTANCE} ${TINT}
+      #ifdef DIRTY
+        vDirt = dirt;
+      #endif
+      vUv = uv; vN = wn; op = position * sqrt(sc); wp = (modelMatrix * im * vec4(position, 1.0)).xyz;
       vV = (vec4(-vp.xyz, 0.0) * viewMatrix).xyz; gl_Position = projectionMatrix * vp; }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D uMap; uniform vec3 uRim;
     varying vec3 tint; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying vec3 wp; varying vec3 op;
+    #ifdef DIRTY
+      varying vec2 vDirt;
+    #endif
     ${NOISE} ${SHADE}
     void main() {
       vec3 n = normalize(vN), v = normalize(vV), c = tint; float alpha = 1.0;
@@ -50,6 +70,13 @@ export const celMaterial = (color = 0xffffff, map: THREE.Texture | null = null, 
       #endif
       #ifdef FLAT
         c = mix(c, vec3(0.86, 0.91, 1.0), uFrost * smoothstep(0.6, 0.75, n.y)); // snow lies on whatever faces up
+      #endif
+      #ifdef DIRTY
+        if (vDirt.x > 0.002) { // splashes with a hard edge that spread and join up, darker where still wet
+          vec2 q = vec2(op.x * 12.0 + op.z * 9.0, op.y * 14.0 - op.z * 8.0) + vDirt.y;
+          float m = vn(q) * 0.62 + vn(q * 2.7 + 5.0) * 0.38, th = mix(0.86, 0.16, vDirt.x), k = smoothstep(th, th + 0.02, m);
+          c = mix(c, mix(vec3(0.27, 0.140, 0.055), vec3(0.13, 0.062, 0.024), step(th + 0.17, m)), k);
+        }
       #endif
       vec3 nn = n;
       #ifdef CLOTH

@@ -31,6 +31,15 @@ export const GROUNDS = {
 const CELL = 0.5, HX = PITCH.hx + 6, HZ = PITCH.hz + 6;
 export const MAP = { cell: CELL, hx: HX, hz: HZ, w: (HX * 2) / CELL + 1, h: (HZ * 2) / CELL + 1 };
 
+const SALT = 0x7a3c19e5; // its own stream, so that a sunny match is the same match as ever
+function draw(rand: () => number): Plan {
+  let r = rand() * 100;
+  for (const k of Object.keys(PLANS) as Plan[]) { if (r < PLANS[k]) return k; r -= PLANS[k]; }
+  return 'sun';
+}
+/** The weather a seed brings, without making the ground. */
+export const forecast = (seed: number) => draw(rng(seed ^ SALT));
+
 export class Weather {
   readonly plan: Plan;
   /** 0 to 1: rain and snow falling; how far each kind of ground has come. */
@@ -42,9 +51,7 @@ export class Weather {
   private base: Surface = { ...GRASS };
 
   constructor(seed: number, plan?: Plan) {
-    const rand = rng(seed ^ 0x7a3c19e5); // its own stream, so that a sunny match is the same match as ever
-    let r = rand() * 100, drawn: Plan = 'sun';
-    for (const k of Object.keys(PLANS) as Plan[]) { if (r < PLANS[k]) { drawn = k; break; } r -= PLANS[k]; }
+    const rand = rng(seed ^ SALT), drawn = draw(rand);
     this.plan = plan ?? drawn;
     this.at = this.plan.includes('-') ? lerp(WEATHER.when[0], WEATHER.when[1], rand()) : 9;
     this.map = this.plan === 'sun' || this.plan === 'snow' ? null : terrain(rand);
