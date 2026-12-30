@@ -57,7 +57,7 @@ export function margin(players: Player[], a: XZ, b: XZ, T: number, team: 0 | 1, 
     for (let k = ground ? 1 : 5; k <= 5; k++) {
       const f = k / 5, x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f;
       if (f * L < 1.5) continue;
-      m = Math.min(m, READ + Math.max(0, hyp(q.x - x, q.z - z) - 0.7) / (PLAYER.sprint * 0.93) - T * f);
+      m = Math.min(m, READ + Math.max(0, hyp(q.x - x, q.z - z) - 0.7) / (PLAYER.sprint * 0.93 * q.attr.speed) - T * f);
     }
   }
   return m;
@@ -66,7 +66,6 @@ const READ = 0.34; // an opponent's reaction time
 
 export interface PassPlan { x: number; z: number; time: number; safe: number; run: boolean; extra: number }
 
-const RUN = PLAYER.sprint * 0.85;
 /**
  * Where to send the ball. Backwards it goes to feet. Forwards it goes where the team-mate will be:
  * the ball and his run towards his attacking zone meet at the same moment. Longer runs are
@@ -76,6 +75,7 @@ export function planPass(players: Player[], from: XZ, mate: Player, flight?: (L:
   const d = sign(mate.team), L0 = dist(from, mate) || 1, ground = !flight;
   const keep = (x: number, z: number) => ({ x: clamp(x, -PITCH.hx + 1.5, PITCH.hx - 2.5), z: clamp(z, -PITCH.hz + 1.5, PITCH.hz - 1.5) });
   const forward = ((mate.x - from.x) * d) / L0;
+  const RUN = PLAYER.sprint * 0.85 * mate.attr.speed;
   const u = runDir(mate), along = mate.vx * u.x + mate.vz * u.z;
   const late = clamp((RUN - along) / PLAYER.accel, 0, 0.4) * 0.6; // time lost getting up to speed
   // A ball chasing a runner needs more pace than one played across him.

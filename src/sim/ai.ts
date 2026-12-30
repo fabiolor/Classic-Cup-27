@@ -105,12 +105,12 @@ function carrier(m: Match, p: Player) {
 
     // Shoot
     const blockers = m.foes(p).filter((q) => !q.gk && segDist(q, p, { x: gx, z: 0 }).d < 0.8).length;
-    const shoot = (D < 12 ? 0.95 : D < 20 ? 0.7 : D < 27 ? 0.32 : 0) * (ang > 1.8 ? 0.15 : 1) * (blockers ? 0.4 : 1);
+    const shoot = (D < 12 ? 0.95 : D < 17 ? 0.6 : D < 24 ? 0.16 : 0) * (ang > 1.8 ? 0.15 : 1) * (blockers ? 0.4 : 1);
     if (m.rand() < shoot) {
       const gk = m.players[(1 - p.team) * TEAM];
-      const side = m.rand() < 0.75 ? -Math.sign(gk.z || m.rand() - 0.5) : Math.sign(m.rand() - 0.5);
+      const side = m.rand() < 0.6 + 0.2 * p.attr.shot ? -Math.sign(gk.z || m.rand() - 0.5) : Math.sign(m.rand() - 0.5);
       const curl = m.rand() < 0.35 ? (m.rand() - 0.5) * 2 : 0;
-      m.startShot(p, v3(gx, 0.3 + m.rand() * 1.7, side * (2.2 + m.rand() * 1.1)), L.blur * clamp(D / 14, 0.5, 1.6), 22 + m.rand() * 5, curl, 0.15);
+      m.startShot(p, v3(gx, 0.3 + m.rand() * 1.7, side * (1.75 + 0.75 * p.attr.shot + m.rand() * 0.5)), L.blur * clamp(D / 14, 0.5, 1.6), 22 + m.rand() * 5, curl, 0.15);
       return;
     }
 

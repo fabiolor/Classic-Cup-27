@@ -3,6 +3,7 @@ import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, sol
 import { V3, clamp, dist, hyp, lerp, rng, segDist, smooth, turnTo, v3, wrap } from './math';
 import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind, Player, Stats, noInput } from './types';
 import { home, runAI } from './ai';
+import { SQUAD, rideChance } from './attrs';
 import { PassPlan, passSpeed, planPass, runDir } from './passing';
 
 export const dirOf = (team: 0 | 1) => (team === 0 ? 1 : -1);
@@ -59,7 +60,7 @@ export class Match {
     this.halfSeconds = o.halfSeconds ?? HALF_SECONDS;
     for (let i = 0; i < TEAM * 2; i++) {
       this.players.push({
-        id: i, team: i < TEAM ? 0 : 1, gk: i % TEAM === 0, num: SHIRTS[i % TEAM],
+        id: i, team: i < TEAM ? 0 : 1, gk: i % TEAM === 0, num: SHIRTS[i % TEAM], attr: { ...SQUAD[i % TEAM] },
         x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, facing: 0, run: 0,
         act: { kind: 'none', t: 0, dur: 0, contact: 0, x: 0, y: 0, z: 0 }, kick: null,
         noTouch: 0, touchCd: 0, skillCd: 0, fooled: 0, touchT: 9,
@@ -144,7 +145,7 @@ export class Match {
   intercept(p: Player) {
     const c = this.meet[p.id];
     if (c && this.tick - c.at < 4) return c;
-    return (this.meet[p.id] = { at: this.tick, ...this.computeIntercept(p, p.gk ? 7 : PLAYER.sprint * 0.93) });
+    return (this.meet[p.id] = { at: this.tick, ...this.computeIntercept(p, p.gk ? 7 : PLAYER.sprint * 0.93 * p.attr.speed) });
   }
   private computeIntercept(p: Player, speed: number): { t: number; x: number; z: number } {
     for (let i = 0; i < this.path.length; i++) {
@@ -241,7 +242,10 @@ export class Match {
       this.receive(p);
       const a = m ? (this.meeting ? 0.1 : 0.25) : 0;
       p.wx = lerp(p.wx, mx * sp, a); p.wz = lerp(p.wz, mz * sp, a);
-    } else { p.wx = mx * sp; p.wz = mz * sp; }
+    } else {
+      p.wx = mx * sp; p.wz = mz * sp;
+      if (m) this.stepAcross(p, sp);
+    }
 
     if (!inp.pass) this.passHold[t] = -1;
     if (mineComing) {
@@ -274,6 +278,24 @@ export class Match {
     p.kick = { kind: 'shot', dx: d, dz: 0, target: v3(d * PITCH.hx, a.y, a.z), blur: a.blur, speed: 25 + 4 * smooth(a.t / 0.9), curl: a.curl, aimed: true };
     this.setAct(p, 'shot', 0.5, 0.1);
     this.aim = null;
+  }
+
+  /**
+   * Interception assist: when the player is already running at a spot the ball is about to cross,
+   * bend the run by the last metre so that he meets it.
+   */
+  private stepAcross(p: Player, sp: number) {
+    if (this.owner >= 0 || this.lastTouch === p.team || this.shot) return;
+    let best = 1.5, bx = 0, bz = 0;
+    for (let i = 0; i <= 7 && i < this.path.length; i++) {
+      const q = this.path[i], T = i * 0.1;
+      if (q.y > 1.6) continue;
+      const ex = q.x - p.x - p.wx * T, ez = q.z - p.z - p.wz * T, miss = hyp(ex, ez) + T * 0.4;
+      if (miss < best) { best = miss; bx = ex / Math.max(T, 0.15); bz = ez / Math.max(T, 0.15); }
+    }
+    if (best >= 1.5) return;
+    const wx = p.wx + bx, wz = p.wz + bz, c = Math.min(1, Math.max(sp, PLAYER.jog * 1.1) / (hyp(wx, wz) || 1));
+    p.wx = wx * c; p.wz = wz * c;
   }
 
   /** Plan of a ground pass to `mate`, for the AI and for the on-pitch preview. */
@@ -444,12 +466,12 @@ export class Match {
 
     if (k.kind === 'shot') {
       const tgt = k.target!;
-      const a = this.rand() * Math.PI * 2, r = Math.sqrt(this.rand()) * k.blur;
+      const a = this.rand() * Math.PI * 2, r = (Math.sqrt(this.rand()) * k.blur) / p.attr.shot;
       const goal = v3(tgt.x, Math.max(0.16, tgt.y + Math.sin(a) * r * 0.8), tgt.z + Math.cos(a) * r);
       const head = p.act.kind === 'header';
       const d = dirOf(p.team);
       const w = v3(0, -k.curl * 58, d * (head ? 0 : 12));
-      const sp = head ? Math.min(k.speed, 17) : k.speed;
+      const sp = (head ? Math.min(k.speed, 17) : k.speed) * (0.8 + 0.2 * p.attr.shot);
       b.v = solveShot(from, goal, sp, w); b.w = w;
       this.shot = { team: p.team, t: 0, counted: false };
       st.shots++;
@@ -522,7 +544,7 @@ export class Match {
     for (const p of this.players) {
       const a = p.act;
       const cpu = this.human[(1 - p.team) as 0 | 1] && !this.human[p.team];
-      const k = cpu ? this.level.speed : 1;
+      const k = (cpu ? this.level.speed : 1) * p.attr.speed;
       let wx = p.wx * k, wz = p.wz * k, acc = PLAYER.accel;
       const own = this.owner === p.id;
       if (own) {
@@ -579,7 +601,7 @@ export class Match {
       const d = hyp(dx, dz);
       if (d < min && d > 1e-4) {
         // A beaten defender gives way instead of acting as a wall.
-        const o = (min - d) / d, a = p.fooled > 0 ? 0.9 : q.fooled > 0 ? 0.1 : 0.5;
+        const o = (min - d) / d, a = p.fooled > 0 ? 0.9 : q.fooled > 0 ? 0.1 : clamp(0.5 + (q.attr.hold - p.attr.hold) * 0.6, 0.2, 0.8);
         p.x -= dx * o * a; p.z -= dz * o * a; q.x += dx * o * (1 - a); q.z += dz * o * (1 - a);
       }
     }
@@ -701,7 +723,7 @@ export class Match {
     if (!turning && ahead > 0.42 && bs > w * 0.7) return;
     const sprint = w > PLAYER.jog + 0.6;
     const push = (sprint ? 2.9 : 1.5) + (ahead < 0.15 ? 0.9 : 0);
-    const sp = Math.min(w, hyp(p.vx, p.vz) + 2.5) + push;
+    const sp = Math.min(w * p.attr.speed, hyp(p.vx, p.vz) + 2.5) + push; // his own pace, or he outruns himself
     const corr = clamp(-side * 3.2, -2.2, 2.2);
     b.v = v3(nx * sp - nz * corr, 0, nz * sp + nx * corr);
     b.w = v3();
@@ -772,7 +794,17 @@ export class Match {
         this.firstTime(p, want, m.mx, m.mz);
         return;
       }
-      if (d < (mine ? 1.1 : 0.7) && b.p.y < 1.75 && s < (mine ? 24 : 13) && p.fooled <= 0) { this.take(p); return; }
+      // The player under control gets a longer leg and softer feet than the rest: stepping into a
+      // pass has to pay off. Shots still go through, or cannon off him.
+      const reads = this.active[p.team] === p.id && !this.shot && this.lastTouch !== p.team;
+      if (d < (mine ? 1.1 : reads ? 1 : 0.7) && b.p.y < 1.75 && s < (mine ? 24 : reads ? 19 : 13) && p.fooled <= 0) { this.take(p); return; }
+      if (reads && d < 0.9 && b.p.y < 1.2 && p.fooled <= 0) {
+        // Too hot to trap: get a foot to it and let it run on ahead of him.
+        b.v = v3(p.vx * 0.9 + b.v.x * 0.12, 0, p.vz * 0.9 + b.v.z * 0.12); b.w = rollingSpin(b.v);
+        this.lastTouch = p.team; this.lastKicker = p.id; this.receiver = -1; this.meeting = null; p.touchT = 0;
+        this.emit('touch', { power: 7 });
+        return;
+      }
       if (d < PLAYER.r + BALL.r * 0.6 && b.p.y < PLAYER.height + p.y && !mine) {
         const l = d || 1;
         if (bounceOff(b, (b.p.x - p.x) / l, 0.15, (b.p.z - p.z) / l, 0.35, 0.8)) {
@@ -803,6 +835,12 @@ export class Match {
     if (onBall) {
       if (own && own.team === p.team) return false;
       a.y = 1;
+      if (own && !slide && !own.gk && this.rand() < rideChance(own.attr, p.attr)) {
+        // Shrugged off: the carrier keeps it and the tackler is left behind for a moment.
+        p.fooled = 0.35; own.noTouch = 0;
+        this.emit('tackle', { id: p.id, power: 3 });
+        return true;
+      }
       if (own) { this.stats[p.team].steals++; own.noTouch = 0.5; own.fooled = this.isHuman(own) ? 0.12 : 0.3; if (own.kick) own.kick = null; }
       this.lastTouch = p.team; this.shot = null; this.receiver = -1; this.lastKicker = p.id;
       if (slide) {

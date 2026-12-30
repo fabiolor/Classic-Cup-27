@@ -1,3 +1,4 @@
+import { SQUAD, rideChance } from '../src/sim/attrs';
 import { describe, expect, it } from 'vitest';
 import { DT, PITCH, TEAM } from '../src/sim/constants';
 import { dist, hyp, v3 } from '../src/sim/math';
@@ -149,6 +150,37 @@ describe('one button for pass and cross', () => {
   });
 });
 
+describe('interceptions', () => {
+  for (const v of [8, 12, 16]) it(`running across a ${v} m/s pass wins the ball`, () => {
+    const { m } = setup(0);
+    const p = m.players[m.active[0]];
+    m.owner = -1; m.lastTouch = 1; m.lastKicker = TEAM + 4;
+    p.x = 0; p.z = -4.5; p.vz = 5.9; p.facing = p.run = Math.PI / 2;
+    m.ball.p = v3(v * 0.8, 0.11, 0); m.ball.v = v3(-v, 0, 0); m.ball.w = v3(0, 0, v / 0.11);
+    let won = false;
+    steps(m, 1.4, { mz: 1 }, () => { won ||= m.owner === p.id || m.lastTouch === 0; });
+    expect(won).toBe(true);
+  });
+});
+
+describe('player attributes', () => {
+  it('faster players cover more ground', () => {
+    const run = (speed: number) => {
+      const { m } = setup(-20);
+      const p = m.players[m.active[0]]; p.attr.speed = speed; const x = p.x;
+      steps(m, 1.5, { mx: 1, sprint: true });
+      return p.x - x;
+    };
+    expect(run(1.15)).toBeGreaterThan(run(0.9) + 1.5);
+  });
+  it('strong carriers ride tackles that weak ones do not', () => {
+    const [back, striker] = [SQUAD[2], SQUAD[9]];
+    expect(rideChance(striker, back)).toBeGreaterThan(rideChance(back, back));
+    expect(rideChance(back, striker)).toBeLessThan(0.2);
+    expect(rideChance({ ...striker, hold: 3 }, back)).toBeLessThanOrEqual(0.5);
+  });
+});
+
 describe('high balls', () => {
   it('are brought down, not headed back and forth', () => {
     let heads = 0, rallies = 0;
@@ -169,10 +201,11 @@ describe('high balls', () => {
 
 describe('aimed shot', () => {
   it('slows time and narrows the reticle; patience beats haste', () => {
-    const goals = (hold: number) => {
+    const goals = (hold: number, slot = 9) => {
       let n = 0;
       for (let seed = 1; seed <= 20; seed++) {
-        const { m } = setup(PITCH.hx - 16, 2, seed);
+        const { m, p } = setup(PITCH.hx - 16, 2, seed);
+        p.attr = { ...SQUAD[slot] };
         m.players[TEAM].x = PITCH.hx - 1.5; m.players[TEAM].z = 0;
         steps(m, 0.2, { shoot: true });
         expect(m.aim).not.toBeNull(); expect(m.timescale).toBeLessThan(0.5);
@@ -186,6 +219,7 @@ describe('aimed shot', () => {
     };
     const slow = goals(1.2), quick = goals(0.45);
     expect(slow).toBeGreaterThan(10); expect(quick).toBeLessThan(slow);
+    expect(goals(1.2, 2)).toBeLessThan(slow); // a centre back is no striker
   });
   it('a tap shoots at once without the camera', () => {
     const { m } = setup(PITCH.hx - 14);

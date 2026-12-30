@@ -36,3 +36,8 @@ palla è in arrivo diventano colpo al volo o di testa.
   `ball.ts` fisica della palla, `match.ts` regole e azioni, `ai.ts` IA, `constants.ts` valori da tarare.
 - `src/render`: `view.ts` scena e camere, `figure.ts` giocatori procedurali con IK, `stadium.ts` stadio.
 - `src/controls.ts`, `src/audio.ts`, `src/main.ts`: input, suoni sintetizzati, ciclo di gioco e HUD.
+
+## Parametri dei giocatori
+
+`src/sim/attrs.ts` definisce velocità, tenuta di palla, tiro e difesa per ogni posizione (1 = nella media). Per ora
+le due squadre usano gli stessi valori; ogni giocatore ne ha una copia propria in `player.attr`.
