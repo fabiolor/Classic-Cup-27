@@ -44,6 +44,22 @@ le due squadre usano gli stessi valori; ogni giocatore ne ha una copia propria i
 
 ## Stile grafico
 
-`src/render/toon.ts` disegna i giocatori come un cartone animato: due toni netti, contorno a china, volti dipinti in 2D
-con sei espressioni e capelli a ciuffi. Le pose vengono tenute circa 0,075 s (`HOLD` in `src/render/figure.ts`), tranne
-all'inizio di un gesto e nell'istante in cui il piede tocca la palla. Il tasto C torna allo stile precedente.
+I giocatori sono disegnati come un cartone animato (`src/render/toon.ts`): toni netti, pieghe sulle maglie, contorno a
+china, volti dipinti in 2D. Le pose vengono tenute circa 0,075 s (`HOLD` in `src/render/figure.ts`), tranne all'inizio
+di un gesto e quando il piede tocca la palla.
+
+Una partita dura un pomeriggio: `setSun` in `src/render/light.ts` muove il sole dal calcio d'inizio al fischio finale e
+con lui colori, ombre e l'ombra della tribuna, calcolata per ogni pixel senza disegnare la tribuna. Il prato è dipinto
+una sola volta all'avvio (`src/render/stadium.ts`). Se il computer non regge, `View.pace` abbassa la risoluzione.
+
+## Meteo (deciso, da fare)
+
+Riferimento visivo in `mockup/`. Al massimo un cambio di meteo a partita, annunciato; la neve è una partita a sé.
+Il meteo agisce sulla palla e non sulla corsa: i giocatori hanno i tacchetti.
+
+| Terreno | Palla |
+| --- | --- |
+| Pozze | si ferma |
+| Neve | si ferma, palla arancione |
+| Fango | rallenta di più che sull'erba |
+| Ghiaccio | non si ferma mai |

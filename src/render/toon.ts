@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NOISE, SHADE, sun } from './light';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -26,30 +27,55 @@ const TINT = /* glsl */ `
 
 /** Shared by all materials: which drawing we are on, and the canvas size for constant-width lines. */
 export const ink = { seed: { value: 0 }, res: { value: new THREE.Vector2(1280, 720) } };
-const LIGHT = new THREE.Vector3(0.42, 0.78, 0.46).normalize();
 
-export const celMaterial = (color = 0xffffff, map: THREE.Texture | null = null) => new THREE.ShaderMaterial({
+/** What a surface is made of: cloth has creases, hair a band of gloss; the ball stays bright even in the shade. */
+export type Surface = 'cloth' | 'smooth' | 'hair' | 'flat' | 'ball';
+
+export const celMaterial = (color = 0xffffff, map: THREE.Texture | null = null, kind: Surface = 'cloth') => new THREE.ShaderMaterial({
   toneMapped: false,
-  defines: map ? { MAP: 1 } : {},
-  uniforms: { uColor: { value: new THREE.Color(color) }, uLight: { value: LIGHT }, uMap: { value: map } },
+  defines: { ...(map ? { MAP: 1 } : {}), [kind.toUpperCase()]: 1 },
+  uniforms: { uColor: { value: new THREE.Color(color) }, uMap: { value: map }, ...sun },
   vertexShader: /* glsl */ `
-    uniform vec3 uColor; varying vec3 tint; varying vec3 vN; varying vec3 vV; varying vec2 vUv;
-    void main() { ${INSTANCE} ${TINT} vUv = uv; vN = wn; vV = normalize((vec4(-vp.xyz, 0.0) * viewMatrix).xyz); gl_Position = projectionMatrix * vp; }`,
+    uniform vec3 uColor; varying vec3 tint; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying vec3 wp; varying vec3 op;
+    void main() { ${INSTANCE} ${TINT} vUv = uv; vN = wn; op = position * sqrt(sc); wp = (modelMatrix * im * vec4(position, 1.0)).xyz;
+      vV = (vec4(-vp.xyz, 0.0) * viewMatrix).xyz; gl_Position = projectionMatrix * vp; }`,
   fragmentShader: /* glsl */ `
-    uniform vec3 uLight; uniform sampler2D uMap; varying vec3 tint; varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+    uniform sampler2D uMap; uniform vec3 uRim;
+    varying vec3 tint; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying vec3 wp; varying vec3 op;
+    ${NOISE} ${SHADE}
     void main() {
-      vec3 n = normalize(vN), c = tint;
+      vec3 n = normalize(vN), v = normalize(vV), c = tint; float alpha = 1.0;
       #ifdef MAP
-        c *= texture2D(uMap, vUv).rgb;
+        vec4 tx = texture2D(uMap, vUv); c *= tx.rgb; alpha = tx.a;
       #endif
-      float l = dot(n, uLight), aa = fwidth(l) + 0.004;
-      float lit = smoothstep(0.08 - aa, 0.08 + aa, l);
-      // Shadows are a cooler version of the colour, never black.
-      vec3 dark = c * vec3(0.50, 0.47, 0.70) + vec3(0.0, 0.004, 0.03);
-      vec3 o = mix(dark, c, lit);
-      float rim = 1.0 - max(dot(n, vV), 0.0);
-      o = mix(o, o * 1.25 + 0.09, smoothstep(0.70, 0.73, rim) * lit);
-      gl_FragColor = vec4(o, 1.0);
+      vec3 nn = n;
+      #ifdef CLOTH
+        // Folds: bend the normal along slanted creases, so the shadow edge breaks up like drawn cloth.
+        float f1 = vn(vec2(op.x * 7.0 + op.y * 5.0, op.y * 9.0 - op.z * 6.0) + tint.rg * 9.0), f2 = vn(vec2(op.z * 8.0 - op.y * 7.0, op.y * 5.0 + op.x * 6.0) + 4.0);
+        nn = normalize(n + vec3(f1 - 0.5, (f2 - 0.5) * 0.8, f2 - 0.5) * 0.95);
+      #endif
+      float open = 1.0 - standShade(wp), l = dot(nn, uSun), aa = fwidth(l) + 0.004;
+      float lit = smoothstep(0.10 - aa, 0.10 + aa, l) * open, hi = smoothstep(0.80 - aa, 0.80 + aa, l) * open;
+      float up = 0.5 + 0.5 * n.y;
+      // Shadow is painted, not dimmed: cool, a little lighter where sky or grass bounces into it.
+      vec3 dark = c * uShade * (0.74 + 0.34 * up);
+      dark = mix(dark, dark * vec3(0.72, 0.70, 0.86), smoothstep(0.02, -0.02, l + 0.42));
+      dark += c * vec3(0.05, 0.13, 0.04) * smoothstep(0.1, -0.7, n.y);
+      dark *= mix(1.28, 1.0, open); // players must stay readable where the stadium covers the sun
+      vec3 bright = c * uWarm * (0.93 + 0.12 * up), o = mix(dark, bright, lit);
+      o = mix(o, min(bright * 1.16 + 0.05, vec3(1.3)), hi * 0.75);
+      #ifdef HAIR
+        float band = abs(dot(n, normalize(v + vec3(0.0, 0.9, 0.0))) - 0.80 + 0.045 * sin(op.x * 90.0 + op.z * 110.0));
+        o = mix(o, o * 1.7 + 0.13, step(band, 0.035) * (0.35 + 0.65 * lit));
+      #endif
+      #ifdef BALL
+        o = max(o, c * 0.82);
+      #endif
+      #ifndef FLAT
+        float rim = 1.0 - max(dot(n, v), 0.0), back = clamp(dot(n, normalize(uSun * vec3(1.0, 0.3, 1.0))) + 0.35, 0.0, 1.0);
+        o = mix(o, o * 0.55 + uRim * 0.55, smoothstep(0.60, 0.64, rim * (0.55 + 0.6 * back)) * mix(0.35, 1.0, lit));
+      #endif
+      gl_FragColor = vec4(o, alpha);
       #include <colorspace_fragment>
     }`,
 });

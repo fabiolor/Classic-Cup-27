@@ -3,8 +3,7 @@ import { clamp, hyp, lerp, smooth } from '../sim/math';
 import type { Player } from '../sim/types';
 import { Faces, HAIRS, HAIR_COLORS, Mood, SKINS, celMaterial, headGeo, lineMaterial } from './toon';
 
-export type Style = 'toon' | 'plain';
-/** Seconds a drawing is held in the cartoon style: about 13 drawings a second. */
+/** Seconds a drawing is held : about 13 drawings a second. */
 const HOLD = 0.075;
 
 /**
@@ -17,8 +16,6 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
 export interface Kit { shirt: number; shorts: number; socks: number; trim: number }
-const SKIN = [0xf0c09a, 0xc98d62, 0x8a5636, 0xe3ab82];
-const HAIR = [0x2a1a10, 0x0f0d0c, 0x15100d, 0x8a5a24];
 
 const caps = new Map<string, THREE.BufferGeometry>();
 function limbGeo(r0: number, r1: number) {
@@ -54,7 +51,6 @@ function ballGeo(r: number, w = 14, h = 10) {
   if (!g) balls.set(k, (g = new THREE.SphereGeometry(r, w, h)));
   return g;
 }
-const hairGeo = new THREE.SphereGeometry(0.168, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
 
 /**
  * Draws every body part of every player with one instanced mesh per shape: twenty-two articulated
@@ -64,7 +60,6 @@ export class Squad {
   group = new THREE.Group();
   private faces: Faces | null = null;
   private heads: { o: THREE.Object3D; mood: () => Mood; eyes: number }[] = [];
-  constructor(readonly style: Style) {}
   face(o: THREE.Object3D, mood: () => Mood, eyes: number) { this.heads.push({ o, mood, eyes }); }
 
   private parts = new Map<THREE.BufferGeometry, { o: THREE.Object3D; c: number }[]>();
@@ -78,22 +73,19 @@ export class Squad {
     return o;
   }
   build() {
-    const toon = this.style === 'toon';
-    const mat = toon ? celMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.65 }), line = toon ? lineMaterial() : null, c = new THREE.Color();
+    const cloth = celMaterial(), smooth = celMaterial(0xffffff, null, 'smooth'), hair = celMaterial(0xffffff, null, 'hair'), line = lineMaterial(), c = new THREE.Color();
     for (const [g, parts] of this.parts) {
-      const mesh = new THREE.InstancedMesh(g, mat, parts.length);
+      const mesh = new THREE.InstancedMesh(g, g === headGeo ? smooth : HAIRS.includes(g) ? hair : cloth, parts.length);
       mesh.castShadow = true; mesh.frustumCulled = false;
       parts.forEach((p, i) => mesh.setColorAt(i, c.set(p.c)));
       this.meshes.push({ mesh, parts });
       this.group.add(mesh);
-      if (line) {
-        // The ink line: the same shape, swollen and seen from the inside.
-        const back = new THREE.InstancedMesh(g, line, parts.length);
-        back.instanceMatrix = mesh.instanceMatrix; back.instanceColor = mesh.instanceColor; back.frustumCulled = false;
-        this.group.add(back);
-      }
+      // The ink line: the same shape, swollen and seen from the inside.
+      const back = new THREE.InstancedMesh(g, line, parts.length);
+      back.instanceMatrix = mesh.instanceMatrix; back.instanceColor = mesh.instanceColor; back.frustumCulled = false;
+      this.group.add(back);
     }
-    if (toon) { this.faces = new Faces(this.heads.map((h) => h.o)); this.group.add(this.faces.mesh); }
+    this.faces = new Faces(this.heads.map((h) => h.o)); this.group.add(this.faces.mesh);
   }
   /** Copy the posed skeletons to the GPU buffers. */
   flush() {
@@ -118,49 +110,16 @@ export class Figure {
   private lastAct = ''; private lastT = 0;
   private mood: Mood = 'calm';
   private clock = 0;
-  private toon: boolean;
-  private headUp = 0.13;
 
-  constructor(p: Player, kit: Kit, squad: Squad) {
-    const skin = (squad.style === 'toon' ? SKINS : SKIN)[(p.id * 3 + p.team) % 4], hair = HAIR[(p.id * 5 + p.team) % 4];
-    const { shirt, shorts, socks, trim } = kit;
-    this.toon = squad.style === 'toon';
+  /** Big head, big boots, slim limbs: reads from the broadcast camera, leaves room for a face. */
+  constructor(p: Player, { shirt, shorts, socks, trim }: Kit, squad: Squad) {
+    const skin = SKINS[(p.id * 3 + p.team) % 4];
     const add = (name: string, g: THREE.BufferGeometry, color: number, parent: THREE.Object3D = this.root) => {
       const o = squad.part(g, color);
       this.m[name] = o; parent.add(o);
       return o;
     };
     const ball = (n: string, r: number, c: number) => add(n, ballGeo(r), c);
-    if (this.toon) { this.cartoon(p, kit, squad, skin, add, ball); return; }
-    add('torso', limbGeo(0.165, 0.205), shirt).scale.x = 0.78;
-    add('hips', limbGeo(0.17, 0.165), shorts);
-    add('neck', limbGeo(0.07, 0.065), skin);
-    const head = add('head', ballGeo(0.155, 18, 14), skin);
-    const h = add('hair', hairGeo, hair, head); h.position.set(-0.018, 0.018, 0); h.rotation.z = 0.55;
-    add('nose', ballGeo(0.03, 8, 6), skin, head).position.set(0.155, -0.01, 0);
-    for (const z of [-0.055, 0.055]) add('eye' + z, ballGeo(0.019, 8, 6), 0x111111, head).position.set(0.14, 0.03, z);
-    const num = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshStandardMaterial({ map: numberTexture(p.num, '#' + trim.toString(16).padStart(6, '0')), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }));
-    this.m.num = num; this.root.add(num);
-    ball('yoke', 0.2, shirt).scale.set(0.8, 0.62, 1.12);
-    ball('seat', 0.172, shorts).scale.set(1, 0.85, 1.08);
-    for (const s of ['L', 'R']) {
-      ball('shoulder' + s, 0.092, shirt); ball('elbow' + s, 0.054, p.gk ? shirt : skin);
-      ball('hipj' + s, 0.132, shorts); ball('knee' + s, 0.083, skin);
-      add('sleeve' + s, limbGeo(0.075, 0.085), shirt);
-      add('arm' + s, limbGeo(0.045, 0.055), p.gk ? shirt : skin);
-      ball('hand' + s, p.gk ? 0.085 : 0.056, p.gk ? 0xf5f5f5 : skin);
-      add('short' + s, limbGeo(0.125, 0.135), shorts);
-      add('thigh' + s, limbGeo(0.082, 0.1), skin);
-      add('shin' + s, limbGeo(0.055, 0.082), socks);
-      add('band' + s, limbGeo(0.078, 0.082), trim);
-      ball('boot' + s, 0.09, p.gk ? 0x222222 : 0xffffff).scale.set(1.65, 0.75, 0.85);
-    }
-  }
-
-  /** Big head, big hands and boots, slim limbs: reads from the broadcast camera, leaves room for a face. */
-  private cartoon(p: Player, { shirt, shorts, socks, trim }: Kit, squad: Squad, skin: number,
-    add: (n: string, g: THREE.BufferGeometry, c: number, parent?: THREE.Object3D) => THREE.Object3D, ball: (n: string, r: number, c: number) => THREE.Object3D) {
-    this.headUp = 0.185;
     const slot = p.num + p.team * 4;
     add('torso', limbGeo(0.135, 0.185), shirt).scale.x = 0.76;
     add('hips', limbGeo(0.145, 0.14), shorts);
@@ -169,7 +128,9 @@ export class Figure {
     add('hair', HAIRS[slot % HAIRS.length], HAIR_COLORS[(slot * 3 + p.team) % HAIR_COLORS.length], head);
     squad.face(head, () => this.mood, slot);
     ball('collar', 0.085, trim).scale.set(1, 0.45, 1.15);
-    this.m.num = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.29), new THREE.MeshBasicMaterial({ map: numberTexture(p.num, '#' + trim.toString(16).padStart(6, '0')), transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const print = celMaterial(0xffffff, numberTexture(p.num, '#' + trim.toString(16).padStart(6, '0')), 'flat');
+    print.transparent = true; print.polygonOffset = true; print.polygonOffsetFactor = -2;
+    this.m.num = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.29), print);
     this.root.add(this.m.num);
     ball('yoke', 0.182, shirt).scale.set(0.78, 0.6, 1.1);
     ball('seat', 0.15, shorts).scale.set(1, 0.85, 1.08);
@@ -228,17 +189,15 @@ export class Figure {
     }
     this.root.position.set(x, y + air, z);
     this.root.rotation.y = -facing;
-    if (this.toon) {
-      // The body glides every frame, but the drawing changes only now and then, and always on the
-      // frame that matters: the start of a move and the instant the foot meets the ball.
-      this.held += dt; this.owed += dt;
-      const hit = p.act.contact > 0 && this.lastT < p.act.contact && t >= p.act.contact;
-      const touched = p.touchT < this.lastTouch;
-      if (this.held < HOLD && p.act.kind === this.lastAct && !hit && !touched) { this.root.updateMatrixWorld(true); return; }
-      dt = this.owed; this.owed = 0; this.held = 0; this.lastAct = p.act.kind; this.lastT = t;
-      this.clock += dt;
-      this.express(p, aiming, Math.hypot(ball.x - x, ball.z - z) < 2.2, this.clock);
-    }
+    // The body glides every frame, but the drawing changes only now and then, and always on the
+    // frame that matters: the start of a move and the instant the foot meets the ball.
+    this.held += dt; this.owed += dt;
+    const hit = p.act.contact > 0 && this.lastT < p.act.contact && t >= p.act.contact;
+    const touched = p.touchT < this.lastTouch;
+    if (this.held < HOLD && p.act.kind === this.lastAct && !hit && !touched) { this.root.updateMatrixWorld(true); return; }
+    dt = this.owed; this.owed = 0; this.held = 0; this.lastAct = p.act.kind; this.lastT = t;
+    this.clock += dt;
+    this.express(p, aiming, Math.hypot(ball.x - x, ball.z - z) < 2.2, this.clock);
     const c = Math.cos(facing), s = Math.sin(facing);
     const local = (wx: number, wz: number) => [wx * c + wz * s, -wx * s + wz * c];
     const [bx, bz] = local(ball.x - x, ball.z - z);
@@ -404,8 +363,8 @@ export class Figure {
     this.m.yoke.position.copy(chest).addScaledVector(spine, -0.03); this.m.yoke.quaternion.copy(tilt);
     this.m.seat.position.copy(hip).addScaledVector(spine, -0.03); this.m.seat.quaternion.copy(tilt);
     const head = this.m.head;
-    head.position.copy(neck).addScaledVector(spine, this.headUp);
-    if (this.toon) { this.m.collar.position.copy(chest).addScaledVector(spine, 0.085); this.m.collar.quaternion.copy(tilt); }
+    head.position.copy(neck).addScaledVector(spine, 0.185);
+    this.m.collar.position.copy(chest).addScaledVector(spine, 0.085); this.m.collar.quaternion.copy(tilt);
     head.rotation.set(0, 0, -headTilt - (chest.x - hip.x) * 0.5);
     if (k !== 'dive' && k !== 'stumble' && k !== 'slide') head.rotation.y = clamp(-Math.atan2(b.z, b.x), -0.9, 0.9);
     const num = this.m.num;
@@ -420,7 +379,7 @@ export class Figure {
       const el = this.joint(sh, hands[i], 0.28, 0.27, V(-1, -0.4, sg * 0.5));
       this.limb('sleeve' + n, el.clone().lerp(sh, 0.4), sh);
       this.limb('arm' + n, hands[i], el);
-      if (this.toon) this.limb('cuff' + n, el.clone().lerp(sh, 0.3), el.clone().lerp(sh, 0.36));
+      this.limb('cuff' + n, el.clone().lerp(sh, 0.3), el.clone().lerp(sh, 0.36));
       this.m['shoulder' + n].position.copy(sh); this.m['elbow' + n].position.copy(el);
       this.m['hand' + n].position.copy(hands[i]);
       const hp = hip.clone().addScaledVector(lateral, sg * 0.1);

@@ -47,7 +47,6 @@ $('watch').onclick = () => {
 controls.onKey = (k) => {
   if (k === 'Escape' || k === 'KeyP') toggle();
   if (k === 'KeyM') sound.toggle();
-  if (k === 'KeyC') view.restyle(view.style === 'toon' ? 'plain' : 'toon');
   if (k === 'PadA' && state !== 'play') $('go').click();
 };
 LEVELS.forEach((l, i) => {
@@ -132,6 +131,7 @@ let frozen = false; // tests drive time by hand
 function frame(now: number) {
   if (frozen) return;
   requestAnimationFrame(frame);
+  view.pace((now - last) / 1000);
   advance(Math.min(0.05, (now - last) / 1000));
   last = now;
 }
