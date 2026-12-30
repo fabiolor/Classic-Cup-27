@@ -120,4 +120,20 @@ Conta solo questo: il computer contro il computer serve a trovare gli errori gro
 
 ### Ultime misure
 
-In corso.
+Regole versione 1, livello Normale, 1200 partite, principiante simulato contro computer. Gol di differenza a partita per
+ogni punto, errore standard 0,03:
+
+| Caratteristica | In mano al giocatore | In mano al computer |
+| --- | --- | --- |
+| Attacco | +0,05 | +0,21 |
+| Difesa | +0,10 | +0,12 |
+| Velocità | 0,00 | +0,11 |
+| Teamwork | -0,02 | +0,22 |
+| Tecnica | +0,12 | +0,02 |
+
+**Non è ancora bilanciato:** Teamwork e Velocità non danno niente al principiante simulato, mentre Teamwork e Attacco
+sono le armi migliori del computer. Prima di toccare i pesi va controllato con una persona vera, perché il principiante
+simulato non sfrutta né gli spazi né la corsa.
+
+Computer contro computer, 1200 partite sorteggiate: le squadre sbilanciate vincono il 41% e perdono il 39% contro quelle
+equilibrate. Gol a partita: 3,6.
