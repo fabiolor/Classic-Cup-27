@@ -85,6 +85,24 @@ describe('passing', () => {
     expect(got).toBeGreaterThan(0);
     expect(pace).toBeGreaterThan(5); expect(pace).toBeLessThan(13);
   });
+  for (const [dx, dz] of [[10, 0], [16, 8], [6, -12]]) it(`forward pass meets the runner in stride (${dx}, ${dz})`, () => {
+    const { m, p } = setup(-15);
+    const mate = m.players[9]; mate.x = p.x + dx; mate.z = p.z + dz;
+    const l = hyp(dx, dz), x0 = mate.x;
+    steps(m, 0.1, { mx: dx / l, mz: dz / l });
+    steps(m, 0.05, { mx: dx / l, mz: dz / l, pass: true });
+    let gained = 0, pace = 0;
+    steps(m, 4, {}, () => { if (!gained && m.owner === mate.id) { gained = mate.x - x0; pace = mate.vx; } });
+    expect(gained).toBeGreaterThan(3); expect(pace).toBeGreaterThan(3.5);
+  });
+  it('backward pass goes to feet', () => {
+    const { m, p } = setup(0);
+    const spot = p.x - 12, mate = m.players[6]; mate.x = spot; mate.z = 0;
+    steps(m, 0.1, { mx: -1 }); steps(m, 0.05, { mx: -1, pass: true });
+    let at = 99;
+    steps(m, 3, {}, () => { if (at === 99 && m.owner === mate.id) at = mate.x; });
+    expect(Math.abs(at - spot)).toBeLessThan(6); expect(m.stats[0].passesOk).toBe(1);
+  });
   it('ignores team-mates outside the chosen direction and plays into space', () => {
     const { m, p } = setup(-10);
     m.players[7].x = p.x; m.players[7].z = p.z + 10; // square, while the stick points forward
@@ -107,11 +125,27 @@ describe('one button for pass and cross', () => {
     };
     expect(top(0.08)).toBeLessThan(0.5); expect(top(0.3)).toBeGreaterThan(1.5);
   });
-  it('the dribble key tackles when defending', () => {
+  const defending = () => {
     const { m } = setup(-10);
     m.owner = TEAM + 5; const f = m.players[TEAM + 5]; f.x = -8.5; f.z = 0; m.ball.p = v3(-9, 0.13, 0);
-    steps(m, 0.03, { skill: true });
-    expect(m.players.slice(0, TEAM).some((q) => q.act.kind === 'poke')).toBe(true);
+    return m;
+  };
+  it('the pass key tackles when defending, the dribble key switches player', () => {
+    const a = defending();
+    steps(a, 0.03, { pass: true });
+    expect(a.players.slice(0, TEAM).some((q) => q.act.kind === 'poke')).toBe(true);
+    const b = defending(), before = b.active[0];
+    steps(b, 0.03, { skill: true });
+    expect(b.active[0]).not.toBe(before);
+    expect(b.players.slice(0, TEAM).some((q) => q.act.kind === 'poke')).toBe(false);
+  });
+  it('mashing the key to win the ball does not pass it away', () => {
+    const m = defending();
+    steps(m, 0.05, { pass: true });
+    const p = m.players[m.active[0]];
+    m.owner = p.id; m.ball.p = v3(p.x + 0.5, 0.13, p.z); m.ball.v = v3();
+    steps(m, 0.05, {}); steps(m, 0.08, { pass: true }); steps(m, 0.2, {});
+    expect(m.stats[0].passes).toBe(0);
   });
 });
 

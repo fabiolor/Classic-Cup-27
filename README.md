@@ -18,15 +18,15 @@ npm run build      # un solo file: dist/index.html
 | Azione | Tastiera | Gamepad |
 |---|---|---|
 | Movimento | WASD o frecce | Stick |
-| Dribbling, in difesa contrasto | H | Y |
-| Passaggio; tenuto premuto: cross, lancio, pallonetto. In difesa cambio giocatore | J | A (cross anche X) |
+| Dribbling, in difesa cambio giocatore | H | Y |
+| Passaggio; tenuto premuto: cross, lancio, pallonetto. In difesa contrasto | J | A (cross anche X) |
 | Tiro; tenuto premuto entro 25 m: mira. In difesa scivolata | K | B |
 | Scatto | L | RT |
 | Effetto durante la mira | J e L | LB e RB |
 | Pausa / audio | Esc / M | Start / - |
 
 Il dribbling dipende dalla direzione rispetto alla corsa: avanti = colpo di tacco sopra la testa,
-di lato = sterzata, indietro = suola, nessuna = doppio passo. L'anello bianco tratteggiato indica il compagno a cui andrà il passaggio
+di lato = sterzata, indietro = suola, nessuna = doppio passo. L'anello tratteggiato indica il compagno a cui andrà il passaggio (arancione: rischio di intercetto)
 nella direzione scelta; se lì non c'è nessuno, la palla va nello spazio. Tiro o passaggio premuti mentre la
 palla è in arrivo diventano colpo al volo o di testa.
 

@@ -137,6 +137,9 @@ export class View {
     this.target.visible = !!to;
     if (to) {
       const r = this.figs[to.id].root.position;
+      // Orange: an opponent is likely to get there first.
+      const from = m.players[m.active[0]];
+      if (from && from !== to) (this.target.material as THREE.MeshBasicMaterial).color.set(m.plan(from, to!).safe < 0.05 ? 0xff8a1f : 0xffffff);
       this.target.position.set(r.x, 0.035, r.z); this.target.rotation.z = this.time * 1.5;
     }
     this.drawAim(m, m.aim);

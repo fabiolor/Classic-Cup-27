@@ -45,8 +45,8 @@ export interface Stats { shots: number; onTarget: number; goals: number; passes:
 
 export interface Level { name: string; think: number; speed: number; blur: number; tackle: number; bite: number }
 export const LEVELS: Level[] = [
-  { name: 'Facile', think: 0.3, speed: 0.92, blur: 1.5, tackle: 0.35, bite: 0.9 },
-  { name: 'Normale', think: 0.17, speed: 0.985, blur: 1.05, tackle: 0.7, bite: 0.7 },
+  { name: 'Facile', think: 0.45, speed: 0.88, blur: 2, tackle: 0.28, bite: 0.9 },
+  { name: 'Normale', think: 0.24, speed: 0.955, blur: 1.35, tackle: 0.55, bite: 0.7 },
   { name: 'Difficile', think: 0.1, speed: 1.03, blur: 0.75, tackle: 1, bite: 0.45 },
 ];
 

@@ -2,7 +2,8 @@ import { AREA, DIVE_SPEED, DT, GOAL, PITCH, PLAYER, TEAM } from './constants';
 import { cloneBall, stepBall } from './ball';
 import { clamp, dist, hyp, segDist, v3, wrap } from './math';
 import type { Player } from './types';
-import { Match, dirOf, passTime } from './match';
+import { Match, dirOf } from './match';
+import { laneClear, runDir } from './passing';
 
 const goTo = (p: Player, x: number, z: number, max: number, stop = 0.7) => {
   const dx = x - p.x, dz = z - p.z, d = hyp(dx, dz);
@@ -37,19 +38,6 @@ export function home(team: 0 | 1, slot: number, bx: number, bz: number, attackin
   return { x: x * d, z: clamp(v * d * hz * wide + bz * follow, -hz + 1.5, hz - 1.5) };
 }
 
-/** Smallest margin between a pass lane and any opponent able to step into it. */
-function laneClear(m: Match, from: { x: number; z: number }, to: { x: number; z: number }, team: 0 | 1): number {
-  let c = 9;
-  const L = dist(from, to);
-  for (const q of m.players) {
-    if (q.team === team) continue;
-    const s = segDist(q, from, to);
-    if (s.t < 0.02) continue;
-    // The further along the lane, the longer an opponent has to step across.
-    c = Math.min(c, s.d - 0.6 - Math.max(0, (s.t * L) / 11.5 - 0.3) * 6);
-  }
-  return c;
-}
 function nearestFoe(m: Match, p: { x: number; z: number }, team: 0 | 1) {
   let d = 1e9;
   for (const q of m.players) if (q.team !== team) { const x = q.x - p.x, z = q.z - p.z; d = Math.min(d, x * x + z * z); }
@@ -90,7 +78,10 @@ export function runAI(m: Match, dt: number) {
     let first: Player | null = null, bt = 1e9, foe = 1e9;
     for (const p of field) { const i = m.intercept(p).t + (m.receiver === p.id ? -0.6 : 0); if (i < bt) { bt = i; first = p; } }
     for (const p of m.players) if (p.team !== t) foe = Math.min(foe, m.intercept(p).t);
-    if (first && free.includes(first)) {
+    const target = m.receiver >= 0 ? m.players[m.receiver] : null;
+    if (target?.team === t && m.meeting) first = target; // the run was agreed with the passer
+    if (first && first === target && free.includes(first)) m.receive(first);
+    else if (first && free.includes(first)) {
       const i = m.intercept(first);
       goTo(first, i.x, i.z, PLAYER.sprint, 0.4);
     }
@@ -128,17 +119,14 @@ function carrier(m: Match, p: Player) {
     for (const q of m.mates(p)) {
       const len = dist(p, q);
       if (len < 4.5) continue;
-      const T = Math.min(passTime(len), 1.3); // judge the pass where the runner will be, not where he is
-      const lead = { x: q.x + q.vx * T, z: q.z + q.vz * T };
-      if (Math.abs(lead.x) > PITCH.hx - 1.5 || Math.abs(lead.z) > PITCH.hz - 1) continue;
+      const lead = m.plan(p, q); // judged where the runner will meet the ball, not where he is now
       const gain = (D - m.goalDist(lead, p.team)) / 22;
       const open = clamp(nearestFoe(m, lead, p.team) / 6, 0, 1);
-      const lane = laneClear(m, p, lead, p.team);
-      let s = 0.42 * open + gain * 0.75 + (lane > 0.7 ? 0.24 : lane > 0 ? 0.02 : -0.9) - Math.max(0, len - 22) * 0.02 + m.rand() * 0.16;
+      let s = 0.42 * open + gain * 0.75 + clamp((lead.safe - 0.25) * 2.4, -0.9, 0.24) - Math.max(0, len - 22) * 0.02 + m.rand() * 0.16;
       let up = false;
       const cross = Math.abs(p.z) > 12 && Math.abs(gx - p.x) < 17 && m.goalDist(lead, p.team) < 14;
       // In the air only for a cross, or a long switch to somebody with real time on the ball.
-      if (cross || (lane < 0.3 && len > 22 && len < 42 && open > 0.9)) {
+      if (cross || (lead.safe < 0 && len > 22 && len < 42 && open > 0.9)) {
         const l = 0.3 * open + gain * 0.5 + (cross ? 0.6 : -0.24) + m.rand() * 0.15;
         if (l > s) { s = l; up = true; }
       }
@@ -186,11 +174,11 @@ function takePiece(m: Match, p: Player) {
     m.startShot(p, v3(d * PITCH.hx, 0.4 + m.rand() * 1.6, s * (2.2 + m.rand())), m.level.blur * 0.8, 25, kind === 'freekick' ? s : 0, 0.22);
     return;
   }
-  const score = (q: Player) => clamp(laneClear(m, p, q, p.team), -4, 1.5) * 1.4 + Math.min(nearestFoe(m, q, p.team), 7) * 0.45
+  const score = (q: Player) => clamp(laneClear(m.players, p, q, p.team), -4, 1.5) * 1.4 + Math.min(nearestFoe(m, q, p.team), 7) * 0.45
     - (kind === 'corner' ? m.goalDist(q, p.team) * 0.15 : Math.abs(dist(p, q) - 14) * 0.06) + m.rand();
   const box = m.mates(p).filter((o) => kind !== 'corner' || m.goalDist(o, p.team) < 17);
   const q = (box.length ? box : m.mates(p)).sort((a, b) => score(b) - score(a))[0];
-  const lane = laneClear(m, p, q, p.team);
+  const lane = laneClear(m.players, p, q, p.team);
   if (kind === 'corner' || (kind !== 'kickoff' && (lane < 0 || dist(p, q) > 30))) m.startLob(p, q.x - p.x, q.z - p.z, q.id);
   else m.startPass(p, q.x - p.x, q.z - p.z, q.id);
 }
@@ -219,7 +207,7 @@ function support(m: Match, ps: Player[], from: { x: number; z: number }) {
       if (breaking) h.x = d * limit;
       const val = (x: number, z: number) => {
         const q = { x, z }, len = dist(q, from);
-        let v = clamp(nearestFoe(m, q, team), 0, 6) * 0.3 + clamp(laneClear(m, from, q, team), -2, 1.5) * 0.8;
+        let v = clamp(nearestFoe(m, q, team), 0, 6) * 0.3 + clamp(laneClear(m.players, from, q, team), -2, 1.5) * 0.8;
         v -= hyp(x - h.x, z - h.z) * (rank < 3 ? 0.09 : 0.17) + Math.max(0, 7 - len) * 0.35;
         if (rank < 3) v -= Math.max(0, len - 13) * 0.1;
         if (slot > 4) v += clamp(18 - m.goalDist(q, team), 0, 10) * 0.1;
@@ -236,6 +224,11 @@ function support(m: Match, ps: Player[], from: { x: number; z: number }) {
     }
     const far = hyp(p.tx - p.x, p.tz - p.z);
     goTo(p, p.tx, p.tz, far > 9 ? PLAYER.sprint * 0.95 : far > 4 ? PLAYER.jog * 1.1 : PLAYER.jog * 0.75, 1.5);
+    // Nobody ahead of the ball stands and watches: once in position, keep edging towards the zone.
+    if (far < 2 && p.id % TEAM > 4 && (p.x - from.x) * d > -6 && p.x * d < Math.min(line - 0.5, PITCH.hx - 7)) {
+      const u = runDir(p);
+      p.wx = u.x * 3; p.wz = u.z * 3;
+    }
   }
 }
 
