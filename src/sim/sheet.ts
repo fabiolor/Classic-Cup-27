@@ -33,7 +33,13 @@ export const WORTH = {
   stray: 0.035, react: 0.085, // teamwork: error in passes (below 3 only), how soon team-mates move and cover
   feint: 0.16, carry: 0.028, touch: 0.12, // technique: feints that work, running with the ball, first touch
 };
-export const over = (s: Sheet, k: Stat) => s[k] - MID;
+/**
+ * Strengths have to make up for weaknesses, but what is already good improves less than what is bad gets worse.
+ * So points above 3 count for more and points below for less, by as much as the simulations asked for.
+ */
+const GAIN: Sheet = { attack: 1.7, defence: 1.6, pace: 1.4, teamwork: 2.2, technique: 1.1 };
+const LOSS: Sheet = { attack: 0.85, defence: 0.7, pace: 0.95, teamwork: 0.6, technique: 1.1 };
+export const over = (s: Sheet, k: Stat) => { const d = s[k] - MID; return d * (d > 0 ? GAIN : LOSS)[k]; };
 
 export function shape(a: Attrs, s: Sheet): Attrs {
   const v = over(s, 'pace');
