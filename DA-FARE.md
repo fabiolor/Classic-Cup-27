@@ -49,6 +49,15 @@ per quello che succede in campo**. La voce deve essere nostra: niente campioni p
 Primo passo: una pagina di prova con un pulsante per ogni momento della tabella, da giudicare a orecchio prima di
 metterla nel gioco.
 
+## 4. Logo e font
+
+- **Logo** di *Coppa del Caso*, per menu, icona della scheda e cartelloni a bordo campo (oggi c'è ancora "CLASSIC CUP 27").
+  Disegno originale. Farlo solo dopo aver controllato che il nome sia libero.
+- **Font** più adatto allo stile cartone animato, al posto di Arial Black e Trebuchet, che cambiano da un computer
+  all'altro. Serve per titoli, scritte in campo ("GOL!"), numeri delle maglie e cartelloni; per i testi piccoli conta la
+  leggibilità. Deve avere le lettere accentate e una licenza che permetta di incorporarlo nel file unico (per esempio
+  OFL), annotata nel repo.
+
 ## Ordine
 
-Resta l'audio, da fare quando si decide di riprenderlo. Servirà anche il rumore della pioggia, oggi assente.
+Restano l'audio e, indipendenti tra loro, font e logo. Servirà anche il rumore della pioggia, oggi assente.
