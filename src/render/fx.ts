@@ -6,8 +6,8 @@ import { ink } from './toon';
  * flat shapes with an ink edge, stepped at a few drawings a second like the players.
  */
 const MAX = 220;
-export type Puff = 'dust' | 'drop' | 'star' | 'line' | 'breath';
-const KINDS: Puff[] = ['dust', 'drop', 'star', 'line', 'breath'];
+export type Puff = 'dust' | 'drop' | 'star' | 'line' | 'breath' | 'feather' | 'spark';
+const KINDS: Puff[] = ['dust', 'drop', 'star', 'line', 'breath', 'feather', 'spark'];
 interface Bit { kind: number; life: number; age: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; g: number; size: number; len: number; seed: number; c: THREE.Color }
 
 export class Effects {
@@ -43,8 +43,12 @@ export class Effects {
         varying vec2 q; varying vec3 inf; varying vec3 col; varying float asp;
         void main() {
           float k = inf.x, age = inf.y, r = length(q), an = atan(q.y, q.x), d; // d < 0 inside the shape
-          float edge = 0.13;
-          if (k < 0.5 || k > 3.5) { // dust and breath: a cloud eaten away from inside as it fades
+          float edge = 0.13; bool cloud = k < 0.5 || (k > 3.5 && k < 4.5);
+          if (k > 5.5) { // the little stars that circle a sore head: five plain points
+            float s = abs(fract(an / 6.2832 * 5.0 + 0.75) - 0.5) * 2.0; d = r - mix(0.42, 0.95, s); edge = 0.16;
+          } else if (k > 4.5) { // feather: a leaf with a quill
+            d = abs(q.y) - 0.62 * (1.0 - q.x * q.x); edge = 0.2; if (abs(q.y) < 0.07) d = max(d, -0.1);
+          } else if (cloud) { // dust and breath: a cloud eaten away from inside as it fades
             float lobes = 0.70 + 0.13 * abs(sin(an * 2.5 + inf.z * 6.0)) + 0.07 * abs(sin(an * 4.0 - inf.z * 9.0));
             d = r - lobes;
             d = max(d, (age * 1.15 - 0.25) - length(q - vec2(0.3 * sin(inf.z * 40.0), 0.3 * cos(inf.z * 31.0))));
@@ -60,7 +64,7 @@ export class Effects {
           }
           if (d > 0.0) discard;
           vec3 o = d > -edge ? vec3(0.02, 0.02, 0.05) : col;
-          if ((k < 0.5 || k > 3.5) && d < -edge && q.y < -0.18) o = col * vec3(0.80, 0.80, 0.90);
+          if (cloud && d < -edge && q.y < -0.18) o = col * vec3(0.80, 0.80, 0.90);
           if (k > 1.5 && k < 2.5 && r < 0.34) o = vec3(1.0);
           gl_FragColor = vec4(o, k > 2.5 && k < 3.5 ? 0.85 : 1.0);
           #include <colorspace_fragment>
@@ -139,13 +143,15 @@ export class Effects {
     const quat = (v: number) => Math.floor(v * 6) / 6;
     this.bits = this.bits.filter((b) => (b.age += dt) < b.life);
     for (const b of this.bits) {
-      const drag = b.kind === 0 || b.kind === 4 ? Math.exp(-5 * dt) : 1;
+      const drag = b.kind === 5 ? Math.exp(-2.2 * dt) : b.kind === 0 || b.kind === 4 ? Math.exp(-5 * dt) : 1;
       b.vx *= drag; b.vz *= drag; b.vy = b.vy * drag - b.g * dt;
       b.x += b.vx * dt; b.y = Math.max(0.05, b.y + b.vy * dt); b.z += b.vz * dt;
       const u = b.age / b.life, grow = b.kind === 0 || b.kind === 4 ? 0.6 + 0.7 * quat(u) : b.kind === 2 ? 0.75 + 0.5 * quat(u) : 1;
       this.a.setXYZW(n, b.x, b.y, b.z, b.size * grow);
       const l = b.kind === 1 || b.kind === 3 ? Math.hypot(b.vx, b.vy, b.vz) || 1 : 0;
-      this.b.setXYZW(n, l ? b.vx / l : 0, l ? b.vy / l : 0, l ? b.vz / l : 0, b.len || b.size);
+      const spin = b.seed * 6.3 + Math.sin(quat(b.age) * 5 + b.seed * 9) * 1.4;
+      if (b.kind === 5) this.b.setXYZW(n, Math.cos(spin), Math.sin(spin), 0, b.len);
+      else this.b.setXYZW(n, l ? b.vx / l : 0, l ? b.vy / l : 0, l ? b.vz / l : 0, b.len || b.size);
       this.d.setXYZ(n, b.kind, quat(u), b.seed);
       this.mesh.instanceColor!.setXYZ(n, b.c.r, b.c.g, b.c.b);
       n++;

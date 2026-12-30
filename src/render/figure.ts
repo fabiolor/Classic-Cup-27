@@ -3,7 +3,7 @@ import { clamp, hyp, lerp, smooth } from '../sim/math';
 import type { Player } from '../sim/types';
 import { Faces, HAIRS, HAIR_COLORS, Mood, SKINS, celMaterial, headGeo, lineMaterial } from './toon';
 
-/** Seconds a drawing is held : about 13 drawings a second. */
+/** Seconds a drawing is held: about 13 drawings a second. */
 const HOLD = 0.075;
 
 /**
@@ -32,13 +32,13 @@ function limbGeo(r0: number, r1: number) {
   return g;
 }
 
-function numberTexture(n: number, fg: string) {
+function numberTexture(n: string, fg: string) {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const x = c.getContext('2d')!;
   x.font = '900 104px "Arial Black", Arial, sans-serif';
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = fg;
-  x.fillText(String(n), 64, 70);
+  x.fillText(n, 64, 70);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -110,9 +110,10 @@ export class Figure {
   private lastAct = ''; private lastT = 0;
   private mood: Mood = 'calm';
   private clock = 0;
+  carry = false; // both hands on the poles of a stretcher
 
   /** Big head, big boots, slim limbs: reads from the broadcast camera, leaves room for a face. */
-  constructor(p: Player, { shirt, shorts, socks, trim }: Kit, squad: Squad) {
+  constructor(p: Player, { shirt, shorts, socks, trim }: Kit, squad: Squad, back = String(p.num)) {
     const skin = SKINS[(p.id * 3 + p.team) % 4];
     const add = (name: string, g: THREE.BufferGeometry, color: number, parent: THREE.Object3D = this.root) => {
       const o = squad.part(g, color);
@@ -128,7 +129,7 @@ export class Figure {
     add('hair', HAIRS[slot % HAIRS.length], HAIR_COLORS[(slot * 3 + p.team) % HAIR_COLORS.length], head);
     squad.face(head, () => this.mood, slot);
     ball('collar', 0.085, trim).scale.set(1, 0.45, 1.15);
-    const print = celMaterial(0xffffff, numberTexture(p.num, '#' + trim.toString(16).padStart(6, '0')), 'flat');
+    const print = celMaterial(0xffffff, numberTexture(back, '#' + trim.toString(16).padStart(6, '0')), 'flat');
     print.transparent = true; print.polygonOffset = true; print.polygonOffsetFactor = -2;
     this.m.num = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.29), print);
     this.root.add(this.m.num);
@@ -346,6 +347,8 @@ export class Figure {
     } else if (k === 'throw') {
       const u = clamp(t / a.dur, 0, 1);
       hands[1].set(lerp(-0.35, 0.7, smooth(u * 1.6)), lerp(1.75, 1.2, u), 0.25); feet[0].lerp(V(0.35, 0.08, -0.12), 0.8);
+    } else if (this.carry) {
+      hands[0].set(0.02, 0.78, -0.33); hands[1].set(0.02, 0.78, 0.33);
     } else if (holding) {
       hands[0].set(b.x - 0.02, b.y, b.z - 0.15); hands[1].set(b.x - 0.02, b.y, b.z + 0.15);
     } else if (p.gk && speed < 3) {

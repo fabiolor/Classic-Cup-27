@@ -45,7 +45,7 @@ export type PieceKind = 'kickoff' | 'kickin' | 'corner' | 'goalkick' | 'freekick
 export interface Piece { kind: PieceKind; team: 0 | 1; taker: number; x: number; z: number; t: number }
 
 export type EventKind =
-  | 'kick' | 'touch' | 'bounce' | 'post' | 'save' | 'catch' | 'goal' | 'whistle' | 'skill' | 'tackle' | 'foul' | 'out' | 'placed' | 'half' | 'end' | 'fooled' | 'shot' | 'head' | 'dash' | 'spent';
+  | 'kick' | 'touch' | 'bounce' | 'post' | 'save' | 'catch' | 'goal' | 'whistle' | 'skill' | 'tackle' | 'foul' | 'out' | 'placed' | 'half' | 'end' | 'fooled' | 'shot' | 'head' | 'dash' | 'spent' | 'flock' | 'bird';
 export interface GameEvent { kind: EventKind; team?: 0 | 1; id?: number; power?: number; text?: string }
 
 export interface Stats { shots: number; onTarget: number; goals: number; passes: number; passesOk: number; skills: number; steals: number; possession: number; headers: number; fouls: number; crosses: number; volleys: number }

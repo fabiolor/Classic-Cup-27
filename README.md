@@ -42,6 +42,14 @@ palla è in arrivo diventano colpo al volo o di testa.
 `src/sim/attrs.ts` definisce velocità, tenuta di palla, tiro e difesa per ogni posizione (1 = nella media). Per ora
 le due squadre usano gli stessi valori; ogni giocatore ne ha una copia propria in `player.attr`.
 
+## Uccellini
+
+Ogni tanto uno stormo di dieci uccelli attraversa il campo in un'unica direzione, con l'ultimo che arranca
+(`src/sim/birds.ts`). Compare sul radar prima di entrare nell'inquadratura. Solo i palloni sopra i 2,4 m
+(`FLOCK.clear`) possono colpirne uno: la palla perde velocità e cambia direzione, l'uccello cade e due barellieri lo
+portano a bordo campo. Se lo stormo è in ritardo aspetta un rinvio o un corner, quando la palla volerà alta. Un pallone
+colpisce al massimo un uccello.
+
 ## Stile grafico
 
 I giocatori sono disegnati come un cartone animato (`src/render/toon.ts`): toni netti, pieghe sulle maglie, contorno a

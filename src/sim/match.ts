@@ -1,5 +1,6 @@
 import { AIM, CIRCLE, DASH, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
 import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, solveShot, stepBall } from './ball';
+import { Birds } from './birds';
 import { V3, clamp, dist, hyp, lerp, rng, segDist, smooth, turnTo, v3, wrap } from './math';
 import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind, Player, Stats, noInput } from './types';
 import { home, runAI } from './ai';
@@ -45,6 +46,7 @@ export class Match {
   level: Level;
   rand: () => number;
   halfSeconds: number;
+  birds: Birds;
   scorer = -1;
 
   private next: { kind: PieceKind; team: 0 | 1; x: number; z: number } | null = null;
@@ -60,6 +62,7 @@ export class Match {
     this.human = o.human ?? [true, false];
     this.level = o.level ?? LEVELS[1];
     this.rand = rng(o.seed ?? 1);
+    this.birds = new Birds(o.seed ?? 1);
     this.halfSeconds = o.halfSeconds ?? HALF_SECONDS;
     for (let i = 0; i < TEAM * 2; i++) {
       this.players.push({
@@ -115,6 +118,15 @@ export class Match {
     this.movePlayers(dt);
     this.runActs(dt);
     this.moveBall(dt);
+    const empty = !this.birds.flock.length;
+    const next = this.next?.kind ?? this.piece?.kind;
+    this.birds.step(dt, live, this.ball.p, this.next, next === 'goalkick' || next === 'corner' || next === 'keeper');
+    if (empty && this.birds.flock.length) this.emit('flock');
+    if (live && !this.piece && this.owner < 0 && this.birds.strike(this.ball)) {
+      this.emit('bird', { power: hyp(this.ball.v.x, this.ball.v.y, this.ball.v.z) });
+      this.shot = null; this.receiver = -1; this.meeting = null; this.struck = this.tick;
+      this.predict(); // everybody has to read the new flight
+    }
     if (live) { this.contacts(); this.rules(); }
   }
 

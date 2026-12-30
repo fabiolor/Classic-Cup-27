@@ -54,6 +54,8 @@ export class Sound {
       case 'tackle': this.burst(420, 0.16, 0.3); this.tone(130, 60, 0.1, 0.3); break;
       case 'dash': this.burst(1100, 0.22, 0.16, 0.03); break;
       case 'spent': for (const d of [600, 1150, 1700]) setTimeout(() => this.burst(1500, 0.28, 0.07, 0.12), d); break;
+      case 'flock': for (let i = 0; i < 16; i++) setTimeout(() => { const f = 2500 + Math.random() * 1500; this.tone(f, f * (Math.random() < 0.5 ? 1.35 : 0.75), 0.07, 0.035); }, i * 260 + Math.random() * 200); break;
+      case 'bird': this.tone(140, 60, 0.12, 0.5); this.tone(1900, 480, 0.38, 0.14, 'sawtooth'); this.burst(2600, 0.25, 0.2); this.burst(640, 1.6, 0.35, 0.2); break;
       case 'fooled': this.burst(900, 0.8, 0.22, 0.15); break;
       case 'goal': this.burst(560, 4.2, 1.3, 0.15); this.burst(1150, 3.4, 0.6, 0.25); break;
       case 'whistle': if (p >= 2) { this.whistle(0.3); this.whistle(0.3, 420); this.whistle(0.8, 840); } else this.whistle(0.4 * Math.max(0.6, p)); break;

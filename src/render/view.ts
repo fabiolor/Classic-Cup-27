@@ -5,6 +5,7 @@ import { clamp, hyp, lerp, smooth, v3, wrap } from '../sim/math';
 import { Match, dirOf } from '../sim/match';
 import type { Aim } from '../sim/types';
 import { Figure, Kit, Squad } from './figure';
+import { Aviary } from './aviary';
 import { Effects } from './fx';
 import { setSun, sun as light } from './light';
 import { ink, lineMaterial } from './toon';
@@ -45,6 +46,7 @@ export class View {
   private linger = 0;
   private anchor = { x: 0, z: 0, d: 1 };
   private shake = 0;
+  private aviary: Aviary | null = null;
   private fx = new Effects();
   private was: { act: string; next: number }[] = [];
   match!: Match;
@@ -111,6 +113,8 @@ export class View {
   setMatch(m: Match) {
     for (const f of this.figs) this.scene.remove(f.root);
     if (this.squad) { this.scene.remove(this.squad.group); this.squad.dispose(); }
+    if (this.aviary) { this.scene.remove(this.aviary.group); this.aviary.dispose(); }
+    this.aviary = new Aviary(m); this.scene.add(this.aviary.group);
     const squad = (this.squad = new Squad());
     this.match = m;
     this.figs = m.players.map((p) => new Figure(p, p.gk ? KITS[p.team].gk : KITS[p.team].kit, squad));
@@ -147,6 +151,7 @@ export class View {
     });
 
     this.squad!.flush();
+    this.aviary!.update(m, alpha, sdt, this.fx);
     this.effects(m, sdt, dt);
     const act = m.human[0] ? m.players[m.active[0]] : null;
     this.marker.visible = this.ring.visible = !!act && !m.aim && m.phase === 'play' && this.swing < 0.5;
@@ -179,6 +184,8 @@ export class View {
 
   /** A shot has just left the boot. */
   struck(aimed: boolean) { this.fx.strike(this.match.ball.p, aimed); if (aimed) this.shake = Math.max(this.shake, 0.35); }
+  /** The ball has hit a bird. */
+  birdHit() { this.aviary!.burst(this.match.ball.p, this.fx); this.shake = Math.max(this.shake, 0.25); }
   bang(size: number) { const b = this.match.ball.p; this.fx.impact(b.x, b.y, b.z, size, 0xffffff); }
 
   private effects(m: Match, dt: number, real: number) {
