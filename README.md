@@ -39,8 +39,26 @@ palla è in arrivo diventano colpo al volo o di testa.
 
 ## Parametri dei giocatori
 
-`src/sim/attrs.ts` definisce velocità, tenuta di palla, tiro e difesa per ogni posizione (1 = nella media). Per ora
-le due squadre usano gli stessi valori; ogni giocatore ne ha una copia propria in `player.attr`.
+`src/sim/attrs.ts` definisce velocità, tenuta di palla, tiro e difesa per ogni posizione (1 = nella media). Ogni
+giocatore ne ha una copia propria in `player.attr`, modificata dalle caratteristiche della squadra.
+
+## Coppa del Caso
+
+Prima della partita i dadi assegnano 15 punti a ogni squadra, da 0 a 5 per caratteristica (`src/sim/sheet.ts`). Tutte
+le combinazioni sono ugualmente probabili. L'avversario si vede subito; i propri dadi si possono ritirare tre volte e
+vale sempre l'ultimo lancio.
+
+| Caratteristica | Effetto |
+| --- | --- |
+| Attacco | tenere palla quando un difensore la contrasta, precisione e potenza del tiro, inserimenti |
+| Difesa | vincere i contrasti, non abboccare alle finte, tuffo del portiere |
+| Velocità | corsa, durata dello scatto, recupero del fiato |
+| Teamwork | precisione dei passaggi, compagni più svelti a smarcarsi e coprire |
+| Tecnica | finte, superare chi è solo sulla strada, corsa palla al piede, controllo |
+
+Un contrasto in piedi riesce all'attaccante con probabilità `50% + 10% × (attacco − difesa)`, tra 20% e 80%, con pochi
+punti in più o in meno secondo il ruolo. La scivolata non tira dadi: se prende la palla la porta via. Una squadra con
+tutti 3 gioca esattamente con i valori di base. `WORTH` dice quanto vale ogni punto; la taratura è in corso.
 
 ## Uccellini
 
@@ -52,8 +70,8 @@ colpisce al massimo un uccello.
 
 ## Arbitro
 
-`src/sim/referee.ts`. Segue l'azione in diagonale, dietro la palla e di lato, e ogni tanto si avvicina troppo. È un
-corpo vero: la palla gli rimbalza addosso e chi corre lo urta. Un colpo forte alle spalle lo mette KO per cinque
+`src/sim/referee.ts`. Segue l'azione in diagonale, dietro la palla e di lato, e ogni tanto si avvicina, ma resta
+sempre a qualche metro dalla palla e indietreggia se gli viene incontro. È un corpo vero: la palla gli rimbalza addosso e chi corre lo urta. Un colpo forte alle spalle lo mette KO per cinque
 secondi, una scivolata lo fa rotolare dal dolore. Il gioco non si ferma. Distanze, soglie e durate sono in `REF`.
 
 ## Stile grafico

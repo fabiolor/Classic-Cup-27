@@ -6,6 +6,7 @@ import { V3, clamp, dist, hyp, lerp, rng, segDist, smooth, turnTo, v3, wrap } fr
 import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind, Player, Stats, noInput } from './types';
 import { home, runAI } from './ai';
 import { SQUAD, burstChance, rideChance } from './attrs';
+import { Sheet, WORTH, even, over, shape } from './sheet';
 import { PassPlan, margin, passSpeed, planPass, runDir } from './passing';
 
 export const dirOf = (team: 0 | 1) => (team === 0 ? 1 : -1);
@@ -17,7 +18,7 @@ const flightTime = (L: number) => 0.45 + Math.sqrt(L) * 0.27;
 const KICKOFF_LINE = 0.5;
 const LOCKED: ActKind[] = ['stumble', 'slide', 'dive', 'throw'];
 
-export interface MatchOptions { human?: [boolean, boolean]; level?: Level; seed?: number; halfSeconds?: number }
+export interface MatchOptions { human?: [boolean, boolean]; level?: Level; seed?: number; halfSeconds?: number; sheets?: [Sheet, Sheet] }
 
 export class Match {
   players: Player[] = [];
@@ -44,6 +45,7 @@ export class Match {
   tick = 0;
   struck = 0; // tick of the last kick: opponents need a moment to read it
   human: [boolean, boolean];
+  sheets: [Sheet, Sheet]; // what each team was dealt
   level: Level;
   rand: () => number;
   halfSeconds: number;
@@ -62,13 +64,14 @@ export class Match {
 
   constructor(o: MatchOptions = {}) {
     this.human = o.human ?? [true, false];
+    this.sheets = o.sheets ?? [even(), even()];
     this.level = o.level ?? LEVELS[1];
     this.rand = rng(o.seed ?? 1);
     this.birds = new Birds(o.seed ?? 1);
     this.halfSeconds = o.halfSeconds ?? HALF_SECONDS;
     for (let i = 0; i < TEAM * 2; i++) {
       this.players.push({
-        id: i, team: i < TEAM ? 0 : 1, gk: i % TEAM === 0, num: SHIRTS[i % TEAM], attr: { ...SQUAD[i % TEAM] },
+        id: i, team: i < TEAM ? 0 : 1, gk: i % TEAM === 0, num: SHIRTS[i % TEAM], attr: shape(SQUAD[i % TEAM], this.sheets[i < TEAM ? 0 : 1]),
         x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, facing: 0, run: 0, trot: false, pace: 0, mark: -1, tired: 0, spent: 0,
         act: { kind: 'none', t: 0, dur: 0, contact: 0, x: 0, y: 0, z: 0 }, kick: null,
         noTouch: 0, touchCd: 0, skillCd: 0, dashCd: 0, loose: false, fooled: 0, touchT: 9,
@@ -90,6 +93,11 @@ export class Match {
   isHuman(p: Player) { return this.human[p.team] && this.active[p.team] === p.id; }
   goalDist(p: { x: number; z: number }, team: 0 | 1) { return hyp(PITCH.hx * dirOf(team) - p.x, p.z); }
   busy(p: Player) { return p.act.kind !== 'none' && (LOCKED.includes(p.act.kind) || p.kick !== null || p.act.t < p.act.dur * 0.6); }
+
+  /** Points above or below the average team. */
+  over(p: Player, k: keyof Sheet) { return over(this.sheets[p.team], k); }
+  private rides(own: Player, p: Player) { return this.rand() < rideChance(own.attr, p.attr, this.sheets[own.team].attack, this.sheets[p.team].defence); }
+  private bursts(own: Player, p: Player) { return this.rand() < burstChance(own.attr, p.attr, this.sheets[own.team].technique, this.sheets[p.team].defence); }
 
   /** Out of breath: two dashes in a row have to be paid for. */
   gasping(p: Player) { return p.spent > 0 && p.act.kind !== 'dash' && !p.loose; }
@@ -530,7 +538,7 @@ export class Match {
       const front = ((q.x - p.x) * rx + (q.z - p.z) * rz) / D;
       if (front < 0.1) continue;
       const bite = this.human[p.team] ? this.level.bite : 0.7;
-      if (this.rand() < chance * bite) {
+      if (this.rand() < chance * bite * (1 + WORTH.feint * (this.over(p, 'technique') - this.over(q, 'defence')))) {
         q.fooled = time;
         if (plant) { const s = this.rand() < 0.5 ? 2 : -2; q.vx = -rz * s; q.vz = rx * s; } // shifts his weight to one side
         this.emit('fooled', { id: q.id });
@@ -617,8 +625,9 @@ export class Match {
       const spot = { x: from.x + nx * L, z: from.z + nz * L };
       this.receiver = this.mates(p).sort((q, r) => dist(q, spot) - dist(r, spot))[0].id;
     }
-    if (this.human[(1 - p.team) as 0 | 1] && !this.human[p.team] && this.level.stray) {
-      const e = (this.rand() + this.rand() - 1) * 1.6 * this.level.stray, c = Math.cos(e), s = Math.sin(e);
+    const stray = (this.human[(1 - p.team) as 0 | 1] && !this.human[p.team] ? this.level.stray : 0) + WORTH.stray * Math.max(0, -this.over(p, 'teamwork'));
+    if (stray) {
+      const e = (this.rand() + this.rand() - 1) * 1.6 * stray, c = Math.cos(e), s = Math.sin(e);
       [nx, nz] = [nx * c - nz * s, nx * s + nz * c];
     }
     if (head) {
@@ -648,13 +657,13 @@ export class Match {
       if (own) {
         // The ball is a free body: the carrier runs after it, bending the run to stay in touch.
         const rx = b.p.x - p.x, rz = b.p.z - p.z, d = hyp(rx, rz);
-        const w = hyp(wx, wz) * 0.96, chase = p.loose;
+        const carry = 0.96 + WORTH.carry * this.over(p, 'technique'), w = hyp(wx, wz) * carry, chase = p.loose;
         if (chase || d > PLAYER.foot * 0.85) {
           // Whatever the stick says, a ball out of reach is fetched first, faster than it is rolling.
           const s = Math.min(Math.max(w, chase ? 8.8 * p.attr.speed : hyp(b.v.x, b.v.z) + 1.8), 8.8 * p.attr.speed);
           const m = chase || rx * wx + rz * wz < 0 ? 1 : clamp((d - PLAYER.foot * 0.85) / 0.14, 0, 1) * 0.5 + 0.5;
           wx = lerp(wx, (rx / d) * s, m); wz = lerp(wz, (rz / d) * s, m);
-        } else { wx *= 0.96; wz *= 0.96; }
+        } else { wx *= carry; wz *= carry; }
       }
       if (this.phase !== 'play') { wx = wz = 0; acc = 7; }
       if (p.fooled > 0) { p.fooled -= dt; wx = p.vx * 0.85; wz = p.vz * 0.85; acc = 12; }
@@ -667,7 +676,7 @@ export class Match {
         case 'poke': { const s = a.t < 0.17 ? 8 : 1.5; wx = a.x * s; wz = a.z * s; acc = 90; break; }
         case 'stumble': wx = wz = 0; acc = 9; break;
         case 'roll': { const s = rollSpeed(a.t); wx = a.x * s; wz = a.z * s; acc = 200; break; }
-        case 'dive': { const go = a.t < a.contact ? DIVE_SPEED : 0; wx = 0; wz = a.x * go; acc = a.t < a.contact ? 200 : 30; break; }
+        case 'dive': { const go = a.t < a.contact ? DIVE_SPEED * (1 + WORTH.dive * this.over(p, 'defence')) : 0; wx = 0; wz = a.x * go; acc = a.t < a.contact ? 200 : 30; break; }
         case 'cut': if (a.t < 0.2) { wx = a.x * 7.6; wz = a.z * 7.6; acc = 95; } break;
         case 'dragback': if (a.t < 0.12) { wx = wz = 0; acc = 70; } else if (a.t < 0.3) { wx = a.x * 5.5; wz = a.z * 5.5; acc = 60; } break;
         case 'stepover': wx = Math.cos(p.run) * 2.6; wz = Math.sin(p.run) * 2.6; break;
@@ -858,7 +867,7 @@ export class Match {
     const bs = b.v.x * nx + b.v.z * nz, lateral = b.v.x * -nz + b.v.z * nx;
     const turning = Math.abs(lateral) > 1.6 || Math.abs(side) > 0.34;
     if (!turning && ahead > 0.42 && bs > w * 0.7) return;
-    const push = 1.6 + (ahead < 0.15 ? 0.9 : 0);
+    const push = (1.6 + (ahead < 0.15 ? 0.9 : 0)) * (1 - WORTH.touch * 0.5 * this.over(p, 'technique'));
     // Paced on how fast he is already going that way: his own speed, not the stick's, or the ball
     // runs off while he is still turning.
     const going = p.vx * nx + p.vz * nz;
@@ -878,7 +887,7 @@ export class Match {
     if (this.receiver >= 0 && this.players[this.receiver].team === p.team && this.lastKicker !== p.id) this.stats[p.team].passesOk++;
     this.owner = p.id; this.receiver = -1; this.shot = null; this.lastTouch = p.team;
     const rel = hyp(b.v.x - p.vx, b.v.z - p.vz);
-    const loose = clamp(rel * 0.04, 0, 0.9); // hard passes bobble a little
+    const soft = 1 - WORTH.touch * this.over(p, 'technique'), loose = clamp(rel * 0.04 * soft, 0, 1.2); // hard passes bobble a little
     b.v = v3(p.vx * 0.9 + Math.cos(p.facing) * loose, b.p.y > 0.5 ? Math.min(b.v.y * 0.1, -0.4) : 0, p.vz * 0.9 + Math.sin(p.facing) * loose);
     b.w = v3();
     p.touchT = 0; p.touchCd = 0.05;
@@ -925,14 +934,14 @@ export class Match {
         if (p.fooled > 0 || b.p.y > 0.7 || d > 0.72) continue;
         // Knocked on too far and somebody crosses its path: it is his. If the runner is right
         // there, shoulder to shoulder, he may burst through anyone who does not actually tackle.
-        if (dist(own, b.p) < 1.25 && this.rand() < burstChance(own.attr, p.attr)) { p.fooled = 0.45; this.emit('fooled', { id: p.id }); continue; }
+        if (dist(own, b.p) < 1.25 && this.bursts(own, p)) { p.fooled = 0.45; this.emit('fooled', { id: p.id }); continue; }
         own.noTouch = 0.4; this.setAct(own, 'none', 0); this.take(p); this.emit('tackle', { id: p.id }); return;
       }
       if (own) {
         // Steal on proximity only if the carrier has let the ball run.
         if (own.team !== p.team && this.settled(own) && p.fooled <= 0 && b.p.y < 0.7 && d < 0.5 && dist(own, b.p) > d + 0.3) {
           // Merely being in the way is not a tackle: the carrier may well get through.
-          if (this.rand() < burstChance(own.attr, p.attr)) { p.fooled = 0.4; this.emit('fooled', { id: p.id }); continue; }
+          if (this.bursts(own, p)) { p.fooled = 0.4; this.emit('fooled', { id: p.id }); continue; }
           own.noTouch = 0.4; this.take(p); this.emit('tackle', { id: p.id }); return; }
         continue;
       }
@@ -987,7 +996,7 @@ export class Match {
     if (onBall) {
       if (own && own.team === p.team) return false;
       a.y = 1;
-      if (own && !slide && !own.gk && !this.away(own) && this.rand() < rideChance(own.attr, p.attr)) {
+      if (own && !slide && !own.gk && !this.away(own) && this.rides(own, p)) {
         // Shrugged off: the carrier keeps it and the tackler is left behind for a moment.
         p.fooled = 0.35; own.noTouch = 0;
         this.emit('tackle', { id: p.id, power: 3 });

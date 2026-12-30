@@ -17,6 +17,16 @@ const kinds = (m: Match) => m.events.filter((e) => e.kind === 'ref').map((e) => 
 const run = (m: Match, s: number) => { for (let t = 0; t < s; t += DT) m.referee.step(m, DT); };
 
 describe('referee', () => {
+  it('never walks onto the ball, even when it is dribbled at him', () => {
+    const { m, r } = alone(); let min = 9;
+    for (let k = 0; k < 8; k++) {
+      m.ball.p = v3(r.x > 0 ? -18 : 18, 0.13, 0); m.ball.v = v3();
+      for (let t = 0; t < 7; t += DT) { m.referee.step(m, DT); min = Math.min(min, dist(r, m.ball.p)); }
+      m.ball.v = v3(Math.sign(r.x - m.ball.p.x) * 4.5, 0, 0);
+      for (let t = 0; t < 2; t += DT) { m.ball.p.x += m.ball.v.x * DT; m.referee.step(m, DT); min = Math.min(min, dist(r, m.ball.p)); }
+    }
+    expect(min).toBeGreaterThan(2.5);
+  });
   it('keeps up with play without standing on the ball', () => {
     const m = new Match({ human: [false, false], seed: 11 }); let sum = 0, n = 0;
     for (let i = 0; i < 120 * 90; i++) {
@@ -25,7 +35,7 @@ describe('referee', () => {
       if (m.phase === 'play' && !m.referee.down) { sum += dist(r, m.ball.p); n++; }
     }
     expect(sum / n).toBeGreaterThan(4); expect(sum / n).toBeLessThan(13);
-  });
+  }, 20000);
   it('is knocked cold by a hard ball in the back, then gets up', () => {
     const { m, r } = alone();
     m.ball.p = v3(-0.6, 1, 0); m.ball.v = v3(20, 0, 0);

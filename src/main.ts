@@ -1,6 +1,8 @@
 import { AIM, DT, PITCH } from './sim/constants';
 import { Match } from './sim/match';
 import { LEVELS } from './sim/types';
+import { REROLLS, STATS, Sheet, TOP, draw, duel } from './sim/sheet';
+import { list, web } from './sheets';
 import { View, KITS } from './render/view';
 import { Controls } from './controls';
 import { Sound } from './audio';
@@ -8,18 +10,61 @@ import { Sound } from './audio';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = new View($<HTMLCanvasElement>('c'));
 const controls = new Controls(), sound = new Sound();
-let level = 1, state: 'menu' | 'play' | 'pause' = 'menu', acc = 0, last = performance.now();
+let level = 1, state: 'menu' | 'draw' | 'play' | 'pause' = 'menu', acc = 0, last = performance.now();
 let match = demo();
 
 function demo() {
-  const m = new Match({ human: [false, false], seed: Date.now() & 0xffff });
+  const m = new Match({ human: [false, false], seed: Date.now() & 0xffff, sheets: [draw(Math.random), draw(Math.random)] });
   view.setMatch(m);
   return m;
 }
 
-function start(human: boolean) {
+// ---------------------------------------------------------------- the draw
+
+const COLOURS = ['#2f86ff', '#ff4455'];
+let sheets: [Sheet, Sheet] = [draw(Math.random), draw(Math.random)], left = REROLLS, solo = true;
+let rolling: { t: number; sides: number[] } | null = null;
+
+/** The one number worth knowing before kick-off: attack here against defence over there. */
+const odds = (i: 0 | 1) => (rolling ? '&nbsp;' : `Contrastato, tiene palla il ${Math.round(duel(sheets[i].attack, sheets[1 - i].defence) * 100)}% delle volte`);
+const side = (i: number, v: number[]) => { $(`w${i}`).innerHTML = `<h2>${KITS[i].name}${solo && i === 0 ? ' (tu)' : ''}</h2>${web(v, COLOURS[i])}<p>${odds(i as 0 | 1)}</p>`; };
+/** Opponents are on the table from the start: whether to throw again is a choice, not a blind bet. */
+function table(human: boolean) {
   sound.start();
-  match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff });
+  solo = human; left = human ? REROLLS : 0; state = 'draw';
+  $('menu').hidden = true; $('draw').hidden = false;
+  throwDice([0, 1]);
+}
+function throwDice(sides: number[]) {
+  for (const i of sides) { sheets[i] = draw(Math.random); $(`w${i}`).classList.remove('land'); }
+  rolling = { t: 0, sides };
+  labels();
+}
+function reroll() { if (state === 'draw' && !rolling && left > 0) { left--; throwDice([0]); } }
+function labels() {
+  const pad = controls.usingPad, key = (k: string, b: string) => `<kbd>${pad ? b : k}</kbd>`;
+  ($('roll') as HTMLButtonElement).disabled = !!rolling || left < 1; $('roll').hidden = !solo;
+  $('roll').innerHTML = left ? `${key('H', 'Y')} Ritira i dadi (${left})` : 'Dadi finiti';
+  $('kick').innerHTML = `${key('J', 'A')} In campo`;
+}
+function spin(dt: number) {
+  if (!rolling) return;
+  const was = Math.floor(rolling.t * 14); rolling.t += dt;
+  const step = Math.floor(rolling.t * 14), done = rolling.t > 0.75;
+  if (step !== was || done) {
+    const sides = rolling.sides; if (done) rolling = null;
+    for (const i of [0, 1]) side(i, done || !sides.includes(i) ? list(sheets[i]) : STATS.map(() => Math.random() * TOP));
+    if (done) for (const i of sides) $(`w${i}`).classList.add('land');
+    sound.play({ kind: done ? 'tackle' : 'touch', power: done ? 6 : 5 });
+  }
+  if (done) { labels(); $('kick').focus(); }
+}
+$('roll').onclick = reroll;
+$('kick').onclick = () => { if (state === 'draw' && !rolling) start(solo); };
+
+function start(human: boolean) {
+  sound.start(); controls.swallow(); $('draw').hidden = true;
+  match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff, sheets });
   view.setMatch(match);
   state = 'play'; acc = 0;
   $('menu').hidden = true; $('score').hidden = $('radar').hidden = false; $('hint').hidden = !human;
@@ -33,18 +78,24 @@ function menu(title: string, sub: string, resume = false) {
   $('menu').hidden = false; $('hint').hidden = true; $('timer').hidden = true;
   $('go').focus();
 }
-const HOME = ['Classic Cup 27', 'Prototipo 11 contro 11. Attacchi sempre verso destra.'] as const;
+const HOME = ['Coppa del Caso', 'Le squadre le decidono i dadi. Attacchi sempre verso destra.'] as const;
 
 function toggle() {
   if (state === 'play') { state = 'pause'; menu('Pausa', `${KITS[0].name} ${match.score[0]} - ${match.score[1]} ${KITS[1].name}`, true); }
   else if (state === 'pause') { state = 'play'; $('menu').hidden = true; $('hint').hidden = !match.human[0]; }
 }
-$('go').onclick = () => (state === 'pause' ? toggle() : start(true));
+$('go').onclick = () => (state === 'pause' ? toggle() : table(true));
 $('watch').onclick = () => {
-  if (state !== 'pause') return start(false);
+  if (state !== 'pause') return table(false);
   state = 'menu'; match = demo(); $('score').hidden = $('radar').hidden = true; menu(...HOME);
 };
 controls.onKey = (k) => {
+  if (state === 'draw') {
+    if (k === 'KeyH' || k === 'PadY') reroll();
+    if (k === 'KeyJ' || k === 'PadA') $('kick').click();
+    if (k === 'Escape') { state = 'menu'; rolling = null; $('draw').hidden = true; menu(...HOME); }
+    return;
+  }
   if (k === 'Escape' || k === 'KeyP') toggle();
   if (k === 'KeyM') sound.toggle();
   if (k === 'PadA' && state !== 'play') $('go').click();
@@ -147,6 +198,7 @@ function frame(now: number) {
 
 function advance(dt: number, draw = true) {
   const input = controls.read(!!match.aim);
+  spin(dt);
   if (state !== 'pause') {
     const hold = Math.min(freeze, dt); freeze -= hold;
     acc += (dt - hold) * match.timescale;
@@ -159,7 +211,7 @@ function advance(dt: number, draw = true) {
       events();
     }
     if (match.phase === 'end') {
-      if (state === 'menu') match = demo();
+      if (state !== 'play') match = demo();
       else {
         const [a, b] = match.score, s = match.stats[0], human = match.human[0];
         state = 'menu';
@@ -176,5 +228,5 @@ function advance(dt: number, draw = true) {
 
 declare global { interface Window { game: unknown } }
 /** Console and test hook. */
-window.game = { get match() { return match; }, view, start, advance, freeze: () => { frozen = true; } };
+window.game = { get match() { return match; }, view, start, table, get state() { return state; }, get sheets() { return sheets; }, advance, freeze: () => { frozen = true; } };
 requestAnimationFrame((n) => { last = n; frame(n); });

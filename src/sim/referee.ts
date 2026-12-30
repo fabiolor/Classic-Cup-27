@@ -7,7 +7,8 @@ import type { ActKind, Player } from './types';
 /** The referee: always near the play, sometimes in it. */
 export const REF = {
   behind: 3.6, aside: 5.4, // metres from the ball: closer than a real one, so that he gets in the way
-  nosy: 0.3, every: [5, 9], // now and then he wants a really good look: distance shrinks to this fraction, for a few seconds
+  nosy: 0.68, every: [5, 9], // now and then he wants a better look: distance shrinks to this fraction, for a few seconds
+  keep: 3.6, // but he never walks onto the ball: inside this radius he backs off
   jog: 5.6, sprint: 8.4,
   ko: 10, // a ball this fast in the back flattens him
   daze: 16, // from the front he sees it coming: it takes this much to put him on the floor
@@ -68,8 +69,18 @@ export class Referee {
     else if (a.kind === 'ko' || a.kind === 'stumble') acc = 9;
     else if (a.kind !== 'point' && m.phase !== 'half') {
       const t = this.post(m, dt), d = dist(p, t);
-      if (d > (this.close ? 1.8 : 2.8)) this.going = true; else if (d < 0.7) this.going = false;
+      if (d > (this.close ? 1.4 : 2.8)) this.going = true; else if (d < 0.7) this.going = false;
       if (this.going) { const s = lerp(2.4, d > 5 ? REF.sprint : REF.jog, clamp(d / 3.5, 0, 1)); wx = ((t.x - p.x) / d) * s; wz = ((t.z - p.z) / d) * s; }
+      // Never at the ball: what would take him inside the circle is turned into going round it, and he
+      // gives ground to a dribble coming his way.
+      const ox = p.x - b.p.x, oz = p.z - b.p.z, o = hyp(ox, oz) || 1;
+      if (o < REF.keep + 1.2 && !m.piece) {
+        const nx = ox / o, nz = oz / o, inward = Math.min(0, wx * nx + wz * nz), k = clamp((REF.keep + 1.2 - o) / 1.2, 0, 1);
+        wx -= nx * inward * k; wz -= nz * inward * k;
+        const out = clamp((REF.keep - o) * 5, 0, REF.jog); // he moves back at a run, not at a dash: a quick ball still finds him
+        wx += nx * out; wz += nz * out;
+        const s = hyp(wx, wz); if (s > REF.sprint) { wx *= REF.sprint / s; wz *= REF.sprint / s; }
+      }
       // He does try to hop out of the way of what he sees coming. Half the time.
       const s = hyp(b.v.x, b.v.z), rx = p.x - b.p.x, rz = p.z - b.p.z, along = s ? (rx * b.v.x + rz * b.v.z) / s : 0, off = s ? (rx * -b.v.z + rz * b.v.x) / s : 0;
       if (m.owner < 0 && s > 7 && along > 0 && along < s * 0.6 && Math.abs(off) < 1 && this.seen !== m.struck && Math.abs(wrap(m.bearing(p, b.p) - p.facing)) < 1.4) { this.seen = m.struck; this.dodge = this.rand() < 0.5 ? 0.45 : 0; }

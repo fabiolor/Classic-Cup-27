@@ -36,6 +36,19 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 @media(max-width:900px){.sheet{background:#0b3faeee}.sheet>div{width:100%}}
 @media(max-height:760px){.sheet>div{padding-block:14px}h1{font-size:44px}td,th{padding-block:3px;font-size:14px}.sheet p{margin-bottom:10px}}
 @media(prefers-reduced-motion:reduce){#msg.on{animation-timing-function:step-end}}
+#draw{background:linear-gradient(100deg,var(--blue) 0 49.7%,#fff 49.7% 50.3%,#a3121f 50.3%);flex-direction:column;justify-content:center;gap:clamp(6px,1.6vh,18px);padding:16px;text-align:center;color:#fff}
+#draw>div{width:auto;padding:0;margin:0;max-width:none}#draw h1{margin:auto 0 0;font-size:clamp(34px,5vw,68px)}#draw p{margin:0;max-width:none}
+#webs{display:flex;justify-content:center;gap:clamp(8px,6vw,110px);width:100%}
+.side{width:min(44vw,72vh,520px);text-align:center}.side h2{font:italic 900 clamp(24px,3vw,40px)/1 "Arial Black",Impact,sans-serif;margin:0;text-shadow:0 3px 0 var(--ink)}
+.side svg{width:100%;display:block;overflow:visible}
+.side .bg{fill:#0a1b3dcc;stroke:#fff;stroke-width:4;stroke-linejoin:round}.side .ring{fill:none;stroke:#ffffff40;stroke-width:1.5}
+.side .shape polygon{fill:var(--team);fill-opacity:.82;stroke:#fff;stroke-width:4;stroke-linejoin:round}.side .shape circle{fill:#fff;stroke:var(--ink);stroke-width:2.5}
+.side text{fill:#fff;paint-order:stroke;stroke:var(--ink);stroke-width:4px;stroke-linejoin:round}.side .v{font:900 27px "Arial Black",Impact,sans-serif;fill:var(--sun);font-variant-numeric:tabular-nums}.side .k{font:700 15px "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+.side p{font-weight:700;padding-top:8px!important}.side .k{letter-spacing:0}.side h2{margin-bottom:4px}
+.side.land svg{animation:land .32s cubic-bezier(.2,1.8,.5,1)}@keyframes land{0%{transform:scale(1.16)}100%{transform:none}}
+#draw .row{justify-content:center;margin:0 0 auto;align-items:center}.dice{background:#fff;color:var(--ink);font-size:21px;font-weight:900;padding:12px 24px;min-height:54px;box-shadow:0 5px 0 var(--ink)}.dice:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}.dice:disabled{opacity:.5;cursor:default}
+#draw kbd{background:var(--ink);color:#fff}
+@media(prefers-reduced-motion:reduce){.side.land svg{animation:none}}
 #msg.small{font-size:clamp(28px,5.5vw,72px)}
 </style>
 </head>
@@ -47,8 +60,8 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 <div id="timer" hidden><i></i></div>
 <div id="hint" hidden></div>
 <div class="sheet" id="menu"><div>
-  <h1 id="ttl">Classic Cup 27</h1>
-  <p id="sub">Prototipo 11 contro 11. Attacchi sempre verso destra.</p>
+  <h1 id="ttl">Coppa del Caso</h1>
+  <p id="sub">Le squadre le decidono i dadi. Attacchi sempre verso destra.</p>
   <div class="row" id="lv"></div>
   <div class="row"><button class="go" id="go">Gioca</button><button class="alt" id="watch">Guarda CPU contro CPU</button></div>
   <table>
@@ -62,6 +75,11 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
     <tr><td colspan="2">In corsa: avanti = tacco sopra la testa, di lato = sterzata, indietro = suola. Da fermo = doppio passo.</td><td>Pausa: Esc / Start<br>Audio: M</td></tr>
   </table>
 </div></div>
+<div class="sheet" id="draw" hidden>
+  <h1>Coppa del Caso</h1>
+  <div id="webs"><div class="side" id="w0"></div><div class="side" id="w1"></div></div>
+  <div class="row"><button class="dice" id="roll"></button><button class="go" id="kick"></button></div>
+</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ import { cloneBall, stepBall } from './ball';
 import { clamp, dist, hyp, lerp, segDist, v3, wrap } from './math';
 import type { Player } from './types';
 import { Match, dirOf } from './match';
+import { WORTH, over } from './sheet';
 import { laneClear, runDir } from './passing';
 
 const goTo = (p: Player, x: number, z: number, max: number, stop = 0.7) => {
@@ -44,6 +45,9 @@ function nearestFoe(m: Match, p: { x: number; z: number }, team: 0 | 1) {
   return Math.sqrt(d);
 }
 
+/** Well-drilled sides move and cover sooner. */
+const quick = (m: Match, t: 0 | 1) => 1 - WORTH.react * over(m.sheets[t], 'teamwork');
+
 export function runAI(m: Match, dt: number) {
   for (const p of m.players) p.think -= dt;
   const own = m.owner >= 0 ? m.players[m.owner] : null;
@@ -71,7 +75,7 @@ export function runAI(m: Match, dt: number) {
     if (own) { defend(m, t, free, own, true); continue; }
 
     // A defence cannot set off the instant a pass leaves the boot.
-    const reading = m.lastTouch !== t && (m.tick - m.struck) * DT < 0.24 + (cpu ? m.level.think : 0.12);
+    const reading = m.lastTouch !== t && (m.tick - m.struck) * DT < (0.24 + (cpu ? m.level.think : 0.12)) * quick(m, t);
     if (reading) { defend(m, t, free, null, false); continue; }
 
     // Loose ball: the quickest player goes, the rest keep their shape.
@@ -200,10 +204,10 @@ function support(m: Match, ps: Player[], from: { x: number; z: number }) {
   const near = [...ps].sort((a, b) => dist(a, from) - dist(b, from));
   for (const p of ps) {
     if (p.think <= 0) {
-      p.think = 0.4 + m.rand() * 0.5;
+      p.think = (0.4 + m.rand() * 0.5) * quick(m, team);
       const slot = p.id % TEAM, h = home(team, slot, from.x, from.z, true);
       const rank = near.indexOf(p), forward = slot >= TEAM - 2;
-      const breaking = slot > 4 && from.x * d > -8 && m.rand() < (forward ? 0.42 : 0.16);
+      const breaking = slot > 4 && from.x * d > -8 && m.rand() < (forward ? 0.42 : 0.16) + WORTH.runs * m.over(p, 'attack');
       if (breaking) p.think = 1.3;
       // The nearest few come to help; the others stay close to their post and stretch the pitch.
       const roam = rank < 3 ? 11 : 6;
@@ -331,7 +335,7 @@ function keeperAI(m: Match, p: Player) {
       let t = 0;
       for (; t < 1.6 && (c.p.x - p.x) * d > 0; t += DT) stepBall(c, DT);
       if (t < 1.6 && Math.abs(c.p.z) < GOAL.hz + 0.9 && c.p.y < GOAL.h + 0.7) {
-        const dz = c.p.z - p.z, reach = Math.min(0.9, Math.abs(dz)), travel = Math.max(0, Math.abs(dz) - 0.9) / DIVE_SPEED;
+        const dz = c.p.z - p.z, reach = Math.min(0.9, Math.abs(dz)), travel = Math.max(0, Math.abs(dz) - 0.9) / (DIVE_SPEED * (1 + WORTH.dive * m.over(p, 'defence')));
         if (t < travel + 0.16) {
           const side = Math.sign(dz) || 1;
           m.setAct(p, 'dive', Math.max(0.75, travel + 0.6), clamp(travel, 0, 0.6), side, clamp(c.p.y + (m.rand() - 0.5) * 0.3 * weak, 0.2, 2.55), reach + (m.rand() - 0.5) * 0.3 * weak);

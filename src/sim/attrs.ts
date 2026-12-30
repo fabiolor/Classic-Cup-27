@@ -1,3 +1,5 @@
+import { duel } from './sheet';
+
 /** What a player is good at. 1 is the average outfield player; useful range about 0.7 to 1.4. */
 export interface Attrs {
   speed: number; // running pace
@@ -17,8 +19,11 @@ const striker: Attrs = { speed: 1.05, hold: 1.25, shot: 1.35, defend: 0.8, burst
 /** Default squad by formation slot: keeper, back four, midfield four, front two. */
 export const SQUAD: Attrs[] = [keeper, back, back, back, back, wing, middle, middle, wing, striker, striker];
 
-/** Chance that a dashing carrier bursts past an opponent who is in the way but does not tackle. */
-export const burstChance = (carrier: Attrs, opponent: Attrs) => Math.min(0.8, Math.max(0.2, 0.5 + 0.8 * (carrier.hold - opponent.defend)));
+/** How the two men involved tilt a duel between their teams: strikers hold on to it, full-backs win it. */
+const lean = (carrier: Attrs, opponent: Attrs) => 0.4 * (carrier.hold - opponent.defend);
 
-/** Chance that the carrier rides a standing tackle which got to the ball. */
-export const rideChance = (carrier: Attrs, tackler: Attrs) => Math.min(0.5, Math.max(0, 0.08 + 0.7 * (carrier.hold - tackler.defend)));
+/** Chance that the carrier comes away with it when a standing tackle gets to the ball. */
+export const rideChance = (carrier: Attrs, tackler: Attrs, attack = 3, defence = 3) => duel(attack, defence, lean(carrier, tackler));
+
+/** Same, against somebody who is merely in the way: not tackling costs him, and technique is what gets past. */
+export const burstChance = (carrier: Attrs, opponent: Attrs, technique = 3, defence = 3) => duel(technique, defence, lean(carrier, opponent) + 0.15);

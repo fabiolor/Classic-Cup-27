@@ -234,8 +234,8 @@ describe('player attributes', () => {
   it('strong carriers ride tackles that weak ones do not', () => {
     const [back, striker] = [SQUAD[2], SQUAD[9]];
     expect(rideChance(striker, back)).toBeGreaterThan(rideChance(back, back));
-    expect(rideChance(back, striker)).toBeLessThan(0.2);
-    expect(rideChance({ ...striker, hold: 3 }, back)).toBeLessThanOrEqual(0.5);
+    expect(rideChance(back, back, 5, 2)).toBeGreaterThan(rideChance(back, back, 2, 5));
+    expect(rideChance({ ...striker, hold: 3 }, back, 5, 0)).toBeLessThanOrEqual(0.8);
   });
 });
 
