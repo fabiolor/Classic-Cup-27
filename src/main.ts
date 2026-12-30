@@ -47,6 +47,7 @@ $('watch').onclick = () => {
 controls.onKey = (k) => {
   if (k === 'Escape' || k === 'KeyP') toggle();
   if (k === 'KeyM') sound.toggle();
+  if (k === 'KeyC') view.restyle(view.style === 'toon' ? 'plain' : 'toon');
   if (k === 'PadA' && state !== 'play') $('go').click();
 };
 LEVELS.forEach((l, i) => {

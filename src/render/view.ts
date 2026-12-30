@@ -4,7 +4,8 @@ import { cloneBall, flightStep, solveShot } from '../sim/ball';
 import { clamp, hyp, lerp, smooth, v3, wrap } from '../sim/math';
 import { Match, dirOf } from '../sim/match';
 import type { Aim } from '../sim/types';
-import { Figure, Kit, Squad } from './figure';
+import { Figure, Kit, Squad, Style } from './figure';
+import { ink, lineMaterial } from './toon';
 import { Stadium, ballMesh } from './stadium';
 
 export const KITS: { name: string; code: string; css: string; kit: Kit; gk: Kit }[] = [
@@ -41,6 +42,8 @@ export class View {
   private anchor = { x: 0, z: 0, d: 1 };
   private shake = 0;
   match!: Match;
+  style: Style = 'toon';
+  private ballLine: THREE.Mesh;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -57,6 +60,8 @@ export class View {
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
     this.scene.add(sun, sun.target, this.stadium.group, this.ball);
 
+    this.ballLine = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 20, 14), lineMaterial(0x222222, 1));
+    this.ball.add(this.ballLine);
     this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 4), new THREE.MeshBasicMaterial({ color: 0xffe14a }));
     this.marker.rotation.x = Math.PI;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 36), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.85, depthWrite: false }));
@@ -85,13 +90,17 @@ export class View {
     const w = innerWidth, h = innerHeight;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(w, h, false);
+    this.renderer.getDrawingBufferSize(ink.res.value);
     this.cam.aspect = w / h;
   }
+
+  restyle(s: Style) { this.style = s; this.setMatch(this.match); }
 
   setMatch(m: Match) {
     for (const f of this.figs) this.scene.remove(f.root);
     if (this.squad) { this.scene.remove(this.squad.group); this.squad.dispose(); }
-    const squad = (this.squad = new Squad());
+    const squad = (this.squad = new Squad(this.style));
+    this.ballLine.visible = this.style === 'toon';
     this.match = m;
     this.figs = m.players.map((p) => new Figure(p, p.gk ? KITS[p.team].gk : KITS[p.team].kit, squad));
     squad.build();
@@ -114,6 +123,7 @@ export class View {
   render(alpha: number, dt: number, draw = true) {
     const m = this.match, a = this.prev;
     this.time += dt;
+    ink.seed.value = Math.floor(this.time * 9);
     const bx = lerp(a.b[0], m.ball.p.x, alpha), by = lerp(a.b[1], m.ball.p.y, alpha), bz = lerp(a.b[2], m.ball.p.z, alpha);
     this.ball.position.set(bx, by, bz);
     const w = m.ball.w, ws = hyp(w.x, w.y, w.z), sdt = dt * m.timescale;

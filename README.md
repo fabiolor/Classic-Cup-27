@@ -41,3 +41,9 @@ palla è in arrivo diventano colpo al volo o di testa.
 
 `src/sim/attrs.ts` definisce velocità, tenuta di palla, tiro e difesa per ogni posizione (1 = nella media). Per ora
 le due squadre usano gli stessi valori; ogni giocatore ne ha una copia propria in `player.attr`.
+
+## Stile grafico
+
+`src/render/toon.ts` disegna i giocatori come un cartone animato: due toni netti, contorno a china, volti dipinti in 2D
+con sei espressioni e capelli a ciuffi. Le pose vengono tenute circa 0,075 s (`HOLD` in `src/render/figure.ts`), tranne
+all'inizio di un gesto e nell'istante in cui il piede tocca la palla. Il tasto C torna allo stile precedente.
