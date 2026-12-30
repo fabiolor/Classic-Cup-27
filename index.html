@@ -47,6 +47,11 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 .side p{font-weight:700;padding-top:8px!important}.side .k{letter-spacing:0}.side h2{margin-bottom:4px}
 .side.land svg{animation:land .32s cubic-bezier(.2,1.8,.5,1)}@keyframes land{0%{transform:scale(1.16)}100%{transform:none}}
 #draw .row{justify-content:center;margin:0 0 auto;align-items:center}.dice{background:#fff;color:var(--ink);font-size:21px;font-weight:900;padding:12px 24px;min-height:54px;box-shadow:0 5px 0 var(--ink)}.dice:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}.dice:disabled{opacity:.5;cursor:default}
+.tune{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:6px}.tune span{display:flex;align-items:center;gap:4px;font-size:14px}.tune b{min-width:66px;text-align:right;font-weight:700}
+.tune button{width:34px;height:34px;background:#fff;color:var(--ink);font-weight:900;font-size:19px;line-height:1}.tune button:disabled{opacity:.35;cursor:default}
+#draw.trial .side svg{max-height:43vh}#draw.trial h1{font-size:clamp(28px,3.6vw,50px)}
+#log{background:var(--blue);align-items:flex-start}#log>div{width:min(100%,1000px);margin:0 auto}#log h1{font-size:clamp(34px,4.4vw,58px)}#log h2{font-size:20px;margin:18px 0 6px}
+#log .wide{overflow-x:auto;margin-bottom:16px}#log td,#log th{white-space:nowrap;font-variant-numeric:tabular-nums}#log p{max-width:70ch}#log textarea{width:100%;height:110px;font:13px monospace;margin-bottom:12px}
 #draw kbd{background:var(--ink);color:#fff}
 @media(prefers-reduced-motion:reduce){.side.land svg{animation:none}}
 #msg.small{font-size:clamp(28px,5.5vw,72px)}
@@ -64,6 +69,7 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
   <p id="sub">Le squadre le decidono i dadi. Attacchi sempre verso destra.</p>
   <div class="row" id="lv"></div>
   <div class="row"><button class="go" id="go">Gioca</button><button class="alt" id="watch">Guarda CPU contro CPU</button></div>
+  <div class="row" id="extra"><button class="lv" id="trial">Prova squadre</button><button class="lv" id="book">Registro partite</button></div>
   <table>
     <tr><th>Azione</th><th>Tastiera</th><th>Gamepad</th></tr>
     <tr><td>Movimento</td><td>WASD o frecce</td><td>Stick</td></tr>
@@ -76,10 +82,17 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
   </table>
 </div></div>
 <div class="sheet" id="draw" hidden>
-  <h1>Coppa del Caso</h1>
+  <h1 id="dt">Coppa del Caso</h1>
   <div id="webs"><div class="side" id="w0"></div><div class="side" id="w1"></div></div>
   <div class="row"><button class="dice" id="roll"></button><button class="go" id="kick"></button></div>
 </div>
+<div class="sheet" id="log" hidden><div>
+  <h1>Registro partite</h1>
+  <p id="lsum"></p>
+  <div class="row"><button class="go" id="lback">Indietro</button><button class="lv" id="lcopy">Copia i dati</button><button class="lv" id="lwipe">Cancella tutto</button></div>
+  <textarea id="ltext" readonly hidden aria-label="Dati delle partite"></textarea>
+  <div id="lbody"></div>
+</div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

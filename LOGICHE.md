@@ -111,7 +111,10 @@ Conta solo questo: il computer contro il computer serve a trovare gli errori gro
    gol di differenza vale ogni punto, in mano al giocatore e in mano al computer. Obiettivo: valori simili tra loro.
 2. **Limite della prova.** Il principiante simulato non mira, usa poco le finte e scatta a caso. Quindi **sottovaluta
    Tecnica e Velocità**, che in mano a una persona possono valere di più.
-3. **Prova vera.** Il risultato di una singola partita oscilla di circa 1,7 gol per puro caso. Dieci partite non
+3. **Prova vera.** Dal menu, *Prova squadre* imposta a mano le caratteristiche delle due squadre. *Registro partite*
+   conserva nel browser ogni partita finita, con caratteristiche e risultato, e *Copia i dati* le dà in formato CSV. Chi
+   cambia i pesi deve alzare `RULES` in `sheet.ts`, per non mescolare partite giocate con regole diverse.
+4. **Quanto fidarsi.** Il risultato di una singola partita oscilla di circa 1,7 gol per puro caso. Dieci partite non
    dimostrano nulla sul risultato. Servono invece a sentire se una caratteristica *si nota*: gioca con 5 e con 0 nella
    stessa voce e guarda se cambia qualcosa.
 

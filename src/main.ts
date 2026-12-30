@@ -1,8 +1,9 @@
 import { AIM, DT, PITCH } from './sim/constants';
 import { Match } from './sim/match';
 import { LEVELS } from './sim/types';
-import { REROLLS, STATS, Sheet, TOP, draw, duel } from './sim/sheet';
-import { list, web } from './sheets';
+import { REROLLS, STATS, Sheet, TOP, draw, duel, even } from './sim/sheet';
+import { NAMES, list, web } from './sheets';
+import * as log from './log';
 import { View, KITS } from './render/view';
 import { Controls } from './controls';
 import { Sound } from './audio';
@@ -10,7 +11,7 @@ import { Sound } from './audio';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = new View($<HTMLCanvasElement>('c'));
 const controls = new Controls(), sound = new Sound();
-let level = 1, state: 'menu' | 'draw' | 'play' | 'pause' = 'menu', acc = 0, last = performance.now();
+let level = 1, state: 'menu' | 'draw' | 'log' | 'play' | 'pause' = 'menu', acc = 0, last = performance.now();
 let match = demo();
 
 function demo() {
@@ -23,15 +24,39 @@ function demo() {
 
 const COLOURS = ['#2f86ff', '#ff4455'];
 let sheets: [Sheet, Sheet] = [draw(Math.random), draw(Math.random)], left = REROLLS, solo = true;
+let trial = false; // characteristics set by hand instead of drawn, to feel what each one does
 let rolling: { t: number; sides: number[] } | null = null;
 
 /** The one number worth knowing before kick-off: attack here against defence over there. */
 const odds = (i: 0 | 1) => (rolling ? '&nbsp;' : `Contrastato, tiene palla il ${Math.round(duel(sheets[i].attack, sheets[1 - i].defence) * 100)}% delle volte`);
-const side = (i: number, v: number[]) => { $(`w${i}`).innerHTML = `<h2>${KITS[i].name}${solo && i === 0 ? ' (tu)' : ''}</h2>${web(v, COLOURS[i])}<p>${odds(i as 0 | 1)}</p>`; };
+const side = (i: number, v: number[]) => { $(`w${i}`).innerHTML = `<h2>${KITS[i].name}${solo && i === 0 ? ' (tu)' : ''}</h2>${web(v, COLOURS[i])}<p>${odds(i as 0 | 1)}</p>${trial ? knobs(i as 0 | 1) : ''}`; };
+const knobs = (i: 0 | 1) => `<div class="tune">${STATS.map((k) => {
+  const n = sheets[i][k], b = (by: number, t: string) => `<button data-t="${i},${k},${by}" aria-label="${NAMES[k]} ${KITS[i].name}: ${by > 0 ? 'aumenta' : 'diminuisci'}"${n + by < 0 || n + by > TOP ? ' disabled' : ''}>${t}</button>`;
+  return `<span><b>${NAMES[k]}</b>${b(-1, '−')}${b(1, '+')}</span>`;
+}).join('')}<span><b>Totale ${list(sheets[i]).reduce((a, v) => a + v, 0)}</b></span></div>`;
+$('webs').onclick = (e) => {
+  const at = (e.target as HTMLElement).dataset.t; if (!at || !trial) return;
+  const [i, k, by] = at.split(',') as [string, keyof Sheet, string], s = sheets[+i];
+  s[k] = Math.min(TOP, Math.max(0, s[k] + Number(by)));
+  tuned(); (document.querySelector<HTMLButtonElement>(`[data-t="${at}"]:not(:disabled)`) ?? $('kick')).focus();
+};
+const TRIAL = 'coppa-del-caso-prova';
+function tuned() { side(0, list(sheets[0])); side(1, list(sheets[1])); try { localStorage.setItem(TRIAL, JSON.stringify(sheets)); } catch { /* not remembered */ } }
+/** Teams as last set by hand, or straight 3s. */
+function tryOut() {
+  sound.start(); trial = solo = true; state = 'draw'; rolling = null;
+  sheets = [even(), even()];
+  try {
+    const v = JSON.parse(localStorage.getItem(TRIAL) ?? 'null');
+    for (const i of [0, 1]) for (const k of STATS) if (Number.isInteger(v?.[i]?.[k])) sheets[i][k] = Math.min(TOP, Math.max(0, v[i][k]));
+  } catch { /* start from 3s */ }
+  $('menu').hidden = true; $('draw').hidden = false; stage(); tuned(); labels(); $('kick').focus();
+}
+const stage = () => { $('draw').classList.toggle('trial', trial); $('dt').textContent = trial ? 'Prova squadre' : 'Coppa del Caso'; };
 /** Opponents are on the table from the start: whether to throw again is a choice, not a blind bet. */
 function table(human: boolean) {
   sound.start();
-  solo = human; left = human ? REROLLS : 0; state = 'draw';
+  trial = false; stage(); solo = human; left = human ? REROLLS : 0; state = 'draw';
   $('menu').hidden = true; $('draw').hidden = false;
   throwDice([0, 1]);
 }
@@ -40,11 +65,15 @@ function throwDice(sides: number[]) {
   rolling = { t: 0, sides };
   labels();
 }
-function reroll() { if (state === 'draw' && !rolling && left > 0) { left--; throwDice([0]); } }
+function reroll() {
+  if (trial && state === 'draw') { sheets = [even(), even()]; tuned(); return; }
+  if (state === 'draw' && !rolling && left > 0) { left--; throwDice([0]); }
+}
 function labels() {
   const pad = controls.usingPad, key = (k: string, b: string) => `<kbd>${pad ? b : k}</kbd>`;
   ($('roll') as HTMLButtonElement).disabled = !!rolling || left < 1; $('roll').hidden = !solo;
   $('roll').innerHTML = left ? `${key('H', 'Y')} Ritira i dadi (${left})` : 'Dadi finiti';
+  if (trial) { ($('roll') as HTMLButtonElement).disabled = false; $('roll').innerHTML = `${key('H', 'Y')} Tutti a 3`; }
   $('kick').innerHTML = `${key('J', 'A')} In campo`;
 }
 function spin(dt: number) {
@@ -75,10 +104,40 @@ function menu(title: string, sub: string, resume = false) {
   $('ttl').textContent = title; $('sub').textContent = sub;
   $('go').textContent = resume ? 'Riprendi' : 'Gioca';
   $('watch').textContent = resume ? 'Abbandona la partita' : 'Guarda CPU contro CPU';
+  $('extra').hidden = resume;
   $('menu').hidden = false; $('hint').hidden = true; $('timer').hidden = true;
   $('go').focus();
 }
 const HOME = ['Coppa del Caso', 'Le squadre le decidono i dadi. Attacchi sempre verso destra.'] as const;
+
+// ---------------------------------------------------------------- the log
+
+function book() {
+  const v = log.all(), n = v.length, count = (f: (d: number) => boolean) => v.filter((e) => f(e.score[0] - e.score[1])).length;
+  const signed = (x: number) => (x > 0 ? '+' : '') + x.toFixed(1).replace('.', ',');
+  state = 'log'; $('menu').hidden = true; $('log').hidden = false; $('ltext').hidden = true;
+  $('lcopy').textContent = 'Copia i dati'; $('lwipe').textContent = 'Cancella tutto'; $('lcopy').hidden = $('lwipe').hidden = !n;
+  $('lsum').textContent = n
+    ? `${n} ${n === 1 ? 'partita' : 'partite'}: ${count((d) => d > 0)} vinte, ${count((d) => d === 0)} pari, ${count((d) => d < 0)} perse. Gol ${v.reduce((s, e) => s + e.score[0], 0)} a ${v.reduce((s, e) => s + e.score[1], 0)}.${log.kept ? '' : ' Questo browser non permette di salvare: il registro si perde chiudendo la pagina.'}`
+    : 'Ancora nessuna partita. Qui finiscono quelle giocate da te fino al fischio finale, salvate solo in questo browser.';
+  const cell = (i: number, lo: number, hi: number) => { const a = log.average(v, i, lo, hi); return `<td>${a.n ? `${signed(a.diff)} <small>(${a.n})</small>` : '–'}</td>`; };
+  const esc = (t: unknown) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  $('lbody').innerHTML = n ? `<h2>Differenza reti media secondo le tue caratteristiche</h2><p>Tra parentesi le partite. Sotto le 30 per casella è ancora in gran parte caso.</p>
+    <div class="wide"><table><tr><th></th><th>Da 0 a 2</th><th>3</th><th>Da 4 a 5</th></tr>${STATS.map((k, i) => `<tr><td>${NAMES[k]}</td>${cell(i, 0, 2)}${cell(i, 3, 3)}${cell(i, 4, 5)}</tr>`).join('')}</table></div>
+    <h2>Ultime partite</h2><p>Caratteristiche in ordine: ${STATS.map((k) => NAMES[k].toLowerCase()).join(', ')}.</p>
+    <div class="wide"><table><tr><th>Quando</th><th>Risultato</th><th>Tu</th><th>Avversario</th><th>Tiri</th><th>Possesso</th><th>Livello</th></tr>${v.slice(-30).reverse().map((e) => `<tr><td>${esc(e.at)}</td><td>${esc(e.score.join(' - '))}</td><td>${esc(e.mine.join(' '))}</td><td>${esc(e.theirs.join(' '))}</td><td>${esc(e.shots.join(' a '))}</td><td>${esc(e.possession)}%</td><td>${esc(e.level)}${e.trial ? ', prova' : ''}</td></tr>`).join('')}</table></div>` : '';
+  $('lback').focus();
+}
+$('book').onclick = book;
+$('trial').onclick = tryOut;
+$('lback').onclick = () => { state = 'menu'; $('log').hidden = true; menu(...HOME); };
+$('lcopy').onclick = async () => {
+  const text = log.csv(log.all());
+  try { await navigator.clipboard.writeText(text); $('lcopy').textContent = 'Copiati'; } catch {
+    const t = $<HTMLTextAreaElement>('ltext'); t.hidden = false; t.value = text; t.focus(); t.select(); $('lcopy').textContent = 'Copia da qui sotto';
+  }
+};
+$('lwipe').onclick = () => { if ($('lwipe').textContent === 'Cancella tutto') $('lwipe').textContent = 'Sicuro? Premi ancora'; else { log.clear(); book(); } };
 
 function toggle() {
   if (state === 'play') { state = 'pause'; menu('Pausa', `${KITS[0].name} ${match.score[0]} - ${match.score[1]} ${KITS[1].name}`, true); }
@@ -96,6 +155,7 @@ controls.onKey = (k) => {
     if (k === 'Escape') { state = 'menu'; rolling = null; $('draw').hidden = true; menu(...HOME); }
     return;
   }
+  if (state === 'log') { if (k === 'Escape' || k === 'PadA') $('lback').click(); return; }
   if (k === 'Escape' || k === 'KeyP') toggle();
   if (k === 'KeyM') sound.toggle();
   if (k === 'PadA' && state !== 'play') $('go').click();
@@ -214,6 +274,7 @@ function advance(dt: number, draw = true) {
       if (state !== 'play') match = demo();
       else {
         const [a, b] = match.score, s = match.stats[0], human = match.human[0];
+        if (human) log.add(match, sheets, trial, trial ? 0 : REROLLS - left);
         state = 'menu';
         menu(human ? (a > b ? 'Vittoria!' : a < b ? 'Sconfitta' : 'Pareggio') : 'Finita',
           `${KITS[0].name} ${a} - ${b} ${KITS[1].name}. Tiri ${s.shots} a ${match.stats[1].shots}, dribbling ${s.skills}, palle rubate ${s.steals}.`);
