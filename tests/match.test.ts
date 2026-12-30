@@ -1,4 +1,4 @@
-import { SQUAD, rideChance } from '../src/sim/attrs';
+import { SQUAD, burstChance, rideChance } from '../src/sim/attrs';
 import { describe, expect, it } from 'vitest';
 import { DT, PITCH, TEAM } from '../src/sim/constants';
 import { dist, hyp, v3 } from '../src/sim/math';
@@ -69,6 +69,46 @@ describe('every button press strikes the ball', () => {
       steps(m, 0.05, { mx: 1, sprint, [key]: true });
       steps(m, 0.5, {});
       expect(m.events.filter((e) => e.kind === 'kick').length, `after ${wait.toFixed(2)} s`).toBe(1);
+    }
+  });
+});
+
+describe('the burst', () => {
+  const burst = (slot = 3) => { const { m, p } = setup(-20); p.attr = { ...SQUAD[slot] }; steps(m, 0.5, { mx: 1 }); return { m, p }; };
+  it('covers a few strides, ignores the stick meanwhile and cannot be held down', () => {
+    const { m, p } = burst(); const x = p.x, z = p.z;
+    steps(m, 0.02, { mx: 1, sprint: true }); steps(m, 0.38, { mz: 1, sprint: true });
+    expect(p.x - x).toBeGreaterThan(3); expect(Math.abs(p.z - z)).toBeLessThan(0.3);
+    steps(m, 1.6, { mx: 1, sprint: true });
+    expect(p.act.kind).not.toBe('dash');
+  });
+  it('knocks the ball ahead and catches up with it', () => {
+    const { m, p } = burst(); let max = 0;
+    steps(m, 1.1, { mx: 1, sprint: true }, () => { max = Math.max(max, dist(p, m.ball.p)); });
+    expect(max).toBeGreaterThan(1.2); expect(max).toBeLessThan(2.2);
+    expect(m.owner).toBe(3); expect(p.loose).toBe(false);
+  });
+  it('gives the ball to whoever crosses its path', () => {
+    const { m, p } = burst(); const f = m.players[TEAM + 5];
+    steps(m, 0.3, { mx: 1, sprint: true });
+    f.x = p.x + 2.2; f.z = p.z; f.vx = f.vz = 0;
+    const thief: number[] = [];
+    m.ball.p.x = p.x + 1.6;
+    steps(m, 0.2, { mx: 1 }, () => { if (m.owner >= TEAM) thief.push(m.owner); });
+    expect(thief[0]).toBe(f.id);
+  });
+  it('strong runners get past a passive opponent more often', () => {
+    expect(burstChance(SQUAD[9], SQUAD[2])).toBeGreaterThan(burstChance(SQUAD[2], SQUAD[6]));
+  });
+});
+
+describe('turning with the ball', () => {
+  for (const [a, tx, tz] of [[90, 0, 1], [135, -0.707, 0.707], [180, -1, 0]] as const) it(`${a} degrees never leaves him chasing it`, () => {
+    for (let w = 0.5; w < 1.1; w += 0.05) {
+      const { m, p } = setup(-10);
+      steps(m, w, { mx: 1 }); steps(m, 0.65, { mx: tx, mz: tz });
+      expect(m.owner, `after ${w.toFixed(2)}`).toBe(3);
+      expect(p.vx * tx + p.vz * tz, `after ${w.toFixed(2)}`).toBeGreaterThan(4.5);
     }
   });
 });
@@ -155,7 +195,7 @@ describe('interceptions', () => {
     const { m } = setup(0);
     const p = m.players[m.active[0]];
     m.owner = -1; m.lastTouch = 1; m.lastKicker = TEAM + 4;
-    p.x = 0; p.z = -4.5; p.vz = 5.9; p.facing = p.run = Math.PI / 2;
+    p.x = 0; p.z = -5.5; p.vz = 7.3; p.facing = p.run = Math.PI / 2;
     m.ball.p = v3(v * 0.8, 0.11, 0); m.ball.v = v3(-v, 0, 0); m.ball.w = v3(0, 0, v / 0.11);
     let won = false;
     steps(m, 1.4, { mz: 1 }, () => { won ||= m.owner === p.id || m.lastTouch === 0; });
@@ -178,6 +218,25 @@ describe('player attributes', () => {
     expect(rideChance(striker, back)).toBeGreaterThan(rideChance(back, back));
     expect(rideChance(back, striker)).toBeLessThan(0.2);
     expect(rideChance({ ...striker, hold: 3 }, back)).toBeLessThanOrEqual(0.5);
+  });
+});
+
+describe('kick-off', () => {
+  for (const team of [0, 1] as const) it(`keeps both teams in their own half until it is taken (team ${team})`, () => {
+    const m = new Match({ human: [true, false], seed: 4 });
+    m.place('kickoff', team, 0, 0);
+    let taken = false;
+    // The human pushes forward all the while and never takes it himself.
+    steps(m, 8, { mx: 1, sprint: true }, () => {
+      if (!m.piece) { taken = true; return; }
+      if (taken) return;
+      for (const q of m.players) {
+        if (q.id === m.piece.taker) continue;
+        expect(q.x * (q.team ? -1 : 1), `player ${q.id}`).toBeLessThanOrEqual(0);
+        if (q.team !== team) expect(hyp(q.x, q.z)).toBeGreaterThan(7.4);
+      }
+    });
+    expect(taken).toBe(true);
   });
 });
 

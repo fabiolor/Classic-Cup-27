@@ -163,7 +163,9 @@ function carrier(m: Match, p: Player) {
     }
   }
   const room = nearestFoe(m, { x: p.x + p.tx * 4, z: p.z + p.tz * 4 }, p.team);
-  const sp = room > 4 ? PLAYER.sprint : PLAYER.jog;
+  const sp = room > 4 ? PLAYER.sprint * 0.93 : PLAYER.jog;
+  // Open grass ahead: knock it on and run.
+  if (p.dashCd <= 0 && room > 5 && m.rand() < DT * 1.2 && m.margin(p, p.tx, p.tz) > 0.25) m.startDash(p, p.tx, p.tz);
   p.wx = p.tx * sp; p.wz = p.tz * sp;
 }
 
@@ -243,7 +245,7 @@ function defend(m: Match, t: 0 | 1, ps: Player[], own: Player | null, canTackle:
   const reach = (q: Player) => dist(q, b) + ((q.x - b.x) * d > 0 ? 4 : 0) + (q.act.kind === 'stumble' ? 20 : 0);
   // The human presses with the active player; a team-mate steps in only when he is out of it.
   const active = m.human[t] ? m.players[m.active[t]] : null;
-  if (own && canTackle && !(active && reach(active) < (L < 18 ? 3 : 7))) {
+  if (own && canTackle && !(active && reach(active) < Math.min(m.level.help, L < 18 ? 3 : 7))) {
     const p = pull(reach);
     if (p) press(m, p, own, g);
   }
@@ -287,13 +289,16 @@ function press(m: Match, p: Player, own: Player, g: { x: number; z: number }) {
     p.tx = b.x + own.vx * lead + ((g.x - b.x) / L) * off;
     p.tz = b.z + own.vz * lead + ((g.z - b.z) / L) * off;
     const exposed = dist(own, b) > 0.75;
-    if (D < 1.5 && m.rand() < m.level.tackle * (exposed ? 0.6 : 0.09) * (m.human[own.team] ? 1.6 : 1)) { m.startTackle(p, 'poke', m.bearing(p, b)); return; }
-    if (D > 1.3 && D < 2.6 && !goalSide && m.rand() < 0.1 * m.level.tackle) {
+    const settled = !m.human[own.team] || (m.tick - m.taken) * DT > m.level.grace;
+    if (settled && D < 1.5 && m.rand() < m.level.tackle * (exposed ? 0.6 : 0.09) * (m.human[own.team] ? m.level.press : 1)) { m.startTackle(p, 'poke', m.bearing(p, b)); return; }
+    if (settled && D > 1.3 && D < 2.6 && !goalSide && m.rand() < 0.1 * m.level.tackle) {
       m.startTackle(p, 'slide', Math.atan2(b.z + own.vz * 0.25 - p.z, b.x + own.vx * 0.25 - p.x));
       return;
     }
   }
-  goTo(p, p.tx, p.tz, PLAYER.sprint * (m.human[own.team] ? 1 : 0.9), 0.5);
+  // Beaten and trailing: burst to get back.
+  if (!goalSide && D > 2 && D < 7 && p.dashCd <= 0 && m.rand() < DT * 1.5) m.startDash(p, p.tx - p.x, p.tz - p.z);
+  goTo(p, p.tx, p.tz, PLAYER.sprint * (m.human[own.team] ? 0.9 + 0.1 * Math.min(m.level.press, 1) : 0.9), 0.5);
 }
 
 // ------------------------------------------------------------------ goalkeeper
@@ -308,7 +313,7 @@ function keeperAI(m: Match, p: Player) {
   if (!own && toward > 8 && Math.sign(b.p.x - p.x) === d) {
     // p.tx is the reaction clock while a shot is in flight.
     p.tx = p.tx > 0 && p.tx < 5 ? p.tx + DT : DT;
-    const weak = m.human[p.team] ? 1 : m.level.blur;
+    const weak = m.human[p.team] ? 1 : m.level.keeper;
     if (p.tx > 0.15 + 0.05 * weak) {
       const c = cloneBall(b);
       let t = 0;

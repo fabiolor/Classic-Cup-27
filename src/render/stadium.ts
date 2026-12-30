@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AREA, GOAL, PITCH } from '../sim/constants';
+import { CIRCLE, AREA, GOAL, PITCH } from '../sim/constants';
 
 const { hx, hz } = PITCH;
 
@@ -25,7 +25,7 @@ function grass() {
     c.strokeStyle = 'rgba(255,255,255,.93)'; c.lineWidth = 0.13;
     c.strokeRect(-hx, -hz, hx * 2, hz * 2);
     c.beginPath(); c.moveTo(0, -hz); c.lineTo(0, hz); c.stroke();
-    c.beginPath(); c.arc(0, 0, 7.5, 0, 7); c.stroke();
+    c.beginPath(); c.arc(0, 0, CIRCLE, 0, 7); c.stroke();
     c.fillStyle = '#fff';
     for (const x of [0, hx - AREA.spot, AREA.spot - hx]) { c.beginPath(); c.arc(x, 0, 0.14, 0, 7); c.fill(); }
     for (const s of [-1, 1]) {

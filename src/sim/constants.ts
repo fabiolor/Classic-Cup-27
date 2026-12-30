@@ -20,13 +20,24 @@ export const BALL = {
 // Players are deliberately arcade: near-instant response, no momentum simulation.
 export const PLAYER = {
   jog: 5.9,
-  sprint: 8,
+  sprint: 7.3, // flat-out running; anything faster takes a dash
   accel: 34,
   turn: 14,
   r: 0.36,
   height: 1.8,
   foot: 0.8, // reach of a dribble touch
 };
+
+/** The burst: a few strides in a locked direction, then the body has to be brought back under control. */
+export const DASH = {
+  time: 0.42, // direction locked
+  recover: 0.72, // until here the legs answer slowly
+  every: 0.95, // seconds between two bursts
+  speed: 10.4,
+  ball: 12.1, // the ball is knocked on ahead at this pace
+};
+
+export const CIRCLE = 7.5; // radius of the centre circle
 
 export const LOB_HOLD = 0.17; // seconds: a shorter press on pass is a ground pass, a longer one a cross
 

@@ -1,10 +1,10 @@
-import { AIM, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
+import { AIM, CIRCLE, DASH, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
 import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, solveShot, stepBall } from './ball';
 import { V3, clamp, dist, hyp, lerp, rng, segDist, smooth, turnTo, v3, wrap } from './math';
 import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind, Player, Stats, noInput } from './types';
 import { home, runAI } from './ai';
-import { SQUAD, rideChance } from './attrs';
-import { PassPlan, passSpeed, planPass, runDir } from './passing';
+import { SQUAD, burstChance, rideChance } from './attrs';
+import { PassPlan, margin, passSpeed, planPass, runDir } from './passing';
 
 export const dirOf = (team: 0 | 1) => (team === 0 ? 1 : -1);
 const newStats = (): Stats => ({ shots: 0, onTarget: 0, goals: 0, passes: 0, passesOk: 0, skills: 0, steals: 0, possession: 0, headers: 0, fouls: 0, crosses: 0, volleys: 0 });
@@ -12,6 +12,7 @@ const SHIRTS = [1, 3, 6, 5, 2, 11, 8, 4, 7, 10, 9];
 
 /** Hang time of a lofted pass, up to where it can be brought down. */
 const flightTime = (L: number) => 0.45 + Math.sqrt(L) * 0.27;
+const KICKOFF_LINE = 0.5;
 const LOCKED: ActKind[] = ['stumble', 'slide', 'dive', 'throw'];
 
 export interface MatchOptions { human?: [boolean, boolean]; level?: Level; seed?: number; halfSeconds?: number }
@@ -22,6 +23,7 @@ export class Match {
   owner = -1;
   lastTouch: 0 | 1 = 0;
   lastKicker = -1;
+  taken = 0; // tick the current carrier got the ball
   /** Where and when the receiver of a forward pass meets the ball. */
   meeting: { x: number; z: number; at: number } | null = null;
   receiver = -1; // player a pass (or a self-flick) is meant for
@@ -63,7 +65,7 @@ export class Match {
         id: i, team: i < TEAM ? 0 : 1, gk: i % TEAM === 0, num: SHIRTS[i % TEAM], attr: { ...SQUAD[i % TEAM] },
         x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, facing: 0, run: 0,
         act: { kind: 'none', t: 0, dur: 0, contact: 0, x: 0, y: 0, z: 0 }, kick: null,
-        noTouch: 0, touchCd: 0, skillCd: 0, fooled: 0, touchT: 9,
+        noTouch: 0, touchCd: 0, skillCd: 0, dashCd: 0, loose: false, fooled: 0, touchT: 9,
         tx: 0, tz: 0, think: 0, wx: 0, wz: 0,
       });
     }
@@ -182,7 +184,7 @@ export class Match {
     const p = this.players[this.active[t]];
     if (!p) return;
     const was = this.prev[t];
-    const press = (k: 'pass' | 'shoot' | 'lob' | 'skill') => inp[k] && !was[k];
+    const press = (k: 'pass' | 'shoot' | 'lob' | 'skill' | 'sprint') => inp[k] && !was[k];
     let m = hyp(inp.mx, inp.mz);
     let mx = inp.mx, mz = inp.mz;
     if (m < 0.2) { m = mx = mz = 0; } else if (m > 1) { mx /= m; mz /= m; m = 1; }
@@ -203,8 +205,27 @@ export class Match {
     if (this.owner === p.id || myPiece) {
       if (p.kick) return;
       if (myPiece) { if (m) p.facing = turnTo(p.facing, Math.atan2(mz, mx), 7 * dt); } else {
-        const sp = inp.sprint ? PLAYER.sprint : PLAYER.jog;
+        const sp = PLAYER.sprint * 0.93; // the ball slows everybody down a little
         p.wx = mx * sp; p.wz = mz * sp;
+        if (press('sprint') && this.startDash(p, m ? mx : Math.cos(p.facing), m ? mz : Math.sin(p.facing))) return;
+        // A ball knocked ahead cannot be played until it is caught up with: remember the request.
+        if (this.away(p)) {
+          if (press('shoot')) this.buf[t] = { kind: 'shot', t: 0.9 };
+          if (press('lob')) this.buf[t] = { kind: 'lob', t: 0.9 };
+          if (this.passHold[t] >= 0 && (!inp.pass || this.passHold[t] >= LOB_HOLD)) {
+            this.buf[t] = { kind: this.passHold[t] >= LOB_HOLD ? 'lob' : 'pass', t: 0.9 }; this.passHold[t] = -1;
+          }
+          return;
+        }
+        const next = this.buf[t].kind;
+        if (next) {
+          this.buf[t].kind = '';
+          const ax = m ? mx : Math.cos(p.facing), az = m ? mz : Math.sin(p.facing);
+          if (next === 'pass') this.startPass(p, ax, az);
+          else if (next === 'lob') this.startLob(p, ax, az);
+          else if (inp.shoot) { this.hold[t] = 0; return; } else this.quickShot(p, mx, mz);
+          if (next !== 'shot' || p.kick) return;
+        }
       }
       const dx = m ? mx : Math.cos(p.facing), dz = m ? mz : Math.sin(p.facing);
       const keeper = myPiece && this.piece!.kind === 'keeper';
@@ -236,7 +257,7 @@ export class Match {
 
     this.hold[t] = -1;
     const mineComing = this.receiver === p.id || (this.owner < 0 && (this.lastTouch === t || this.ball.p.y > 1));
-    const sp = inp.sprint ? PLAYER.sprint : PLAYER.jog;
+    const sp = PLAYER.sprint;
     if (this.receiver === p.id) {
       // Assisted run onto the ball: the stick bends the run rather than replacing it.
       this.receive(p);
@@ -245,6 +266,12 @@ export class Match {
     } else {
       p.wx = mx * sp; p.wz = mz * sp;
       if (m) this.stepAcross(p, sp);
+    }
+
+    if (press('sprint') && !this.piece && !this.busy(p)) {
+      // Onto a pass meant for him he bursts towards the ball, otherwise wherever he is pointed.
+      const w = hyp(p.wx, p.wz), own = this.receiver === p.id && w > 0.5;
+      this.startDash(p, own ? p.wx / w : m ? mx : Math.cos(p.facing), own ? p.wz / w : m ? mz : Math.sin(p.facing));
     }
 
     if (!inp.pass) this.passHold[t] = -1;
@@ -392,6 +419,30 @@ export class Match {
   }
 
   /** Dribbling moves. The stick is read relative to the run, not to the screen. */
+  /** A burst of a few strides. With the ball it is a tiny pass to oneself, there for anyone to cut out. */
+  startDash(p: Player, dx: number, dz: number): boolean {
+    const own = this.owner === p.id, b = this.ball, l = hyp(dx, dz) || 1;
+    if (p.dashCd > 0 || p.fooled > 0 || this.busy(p) || (own && (dist(p, b.p) > 1.25 || b.p.y > 0.6))) return false;
+    dx /= l; dz /= l;
+    this.setAct(p, 'dash', DASH.recover, DASH.time, dx, 0, dz);
+    p.dashCd = DASH.every; p.facing = p.run = Math.atan2(dz, dx);
+    if (own) {
+      // Aim the touch so that the ball ends up on the line of the run, whichever side it was on.
+      const ox = p.x - b.p.x, oz = p.z - b.p.z, side = clamp((ox * -dz + oz * dx) * 2.2, -2, 2), v = DASH.ball * p.attr.speed;
+      b.v = v3(dx * v - dz * side, 0, dz * v + dx * side); b.w = v3();
+      p.touchT = 0; p.touchCd = DASH.time; this.lastTouch = p.team; p.loose = true;
+      this.emit('touch', { power: 7 });
+    }
+    return true;
+  }
+  /** Seconds in hand over the opponents if the carrier knocked the ball on in this direction. */
+  margin(p: Player, dx: number, dz: number) {
+    const b = this.ball.p;
+    return margin(this.players, b, { x: b.x + dx * 6, z: b.z + dz * 6 }, 0.65, p.team, true);
+  }
+  /** The carrier has knocked the ball on and is still running after it. */
+  away(p: Player) { return p.loose && this.owner === p.id; }
+
   startSkill(p: Player, mx: number, mz: number, moving: boolean): boolean {
     const b = this.ball;
     if (p.skillCd > 0 || this.busy(p) || dist(p, b.p) > 1.3 || b.p.y > 0.6) return false;
@@ -524,6 +575,10 @@ export class Match {
       const spot = { x: from.x + nx * L, z: from.z + nz * L };
       this.receiver = this.mates(p).sort((q, r) => dist(q, spot) - dist(r, spot))[0].id;
     }
+    if (this.human[(1 - p.team) as 0 | 1] && !this.human[p.team] && this.level.stray) {
+      const e = (this.rand() + this.rand() - 1) * 1.6 * this.level.stray, c = Math.cos(e), s = Math.sin(e);
+      [nx, nz] = [nx * c - nz * s, nx * s + nz * c];
+    }
     if (head) {
       // Nod it down to a team-mate's feet.
       const T = 0.2 + Math.sqrt((2 * Math.max(from.y - 0.2, 0.3)) / BALL.g) * 1.1, sp = Math.min(L / T, 13);
@@ -550,15 +605,21 @@ export class Match {
       if (own) {
         // The ball is a free body: the carrier runs after it, bending the run to stay in touch.
         const rx = b.p.x - p.x, rz = b.p.z - p.z, d = hyp(rx, rz);
-        const w = hyp(wx, wz) * 0.96;
-        if (d > PLAYER.foot * 0.85) {
-          const s = Math.max(w, d > 1 ? PLAYER.jog : 2.5), m = d > 1.1 ? 1 : 0.6;
+        const w = hyp(wx, wz) * 0.96, chase = p.loose;
+        if (chase || d > PLAYER.foot * 0.85) {
+          // Whatever the stick says, a ball out of reach is fetched first, faster than it is rolling.
+          const s = Math.min(Math.max(w, chase ? 8.8 * p.attr.speed : hyp(b.v.x, b.v.z) + 1.8), 8.8 * p.attr.speed);
+          const m = chase || rx * wx + rz * wz < 0 ? 1 : clamp((d - PLAYER.foot * 0.85) / 0.14, 0, 1) * 0.5 + 0.5;
           wx = lerp(wx, (rx / d) * s, m); wz = lerp(wz, (rz / d) * s, m);
         } else { wx *= 0.96; wz *= 0.96; }
       }
       if (this.phase !== 'play') { wx = wz = 0; acc = 7; }
       if (p.fooled > 0) { p.fooled -= dt; wx = p.vx * 0.85; wz = p.vz * 0.85; acc = 12; }
       switch (a.kind) {
+        case 'dash':
+          if (a.t < a.contact) { const s = DASH.speed * p.attr.speed * (1 - 0.22 * (a.t / a.contact)); wx = a.x * s; wz = a.z * s; acc = 110; }
+          else acc = own ? 30 : 11; // pay for it: slow to stop, slow to turn
+          break;
         case 'slide': { const s = 9.6 * Math.max(0, 1 - a.t / 0.62); wx = a.x * s; wz = a.z * s; acc = 200; break; }
         case 'poke': { const s = a.t < 0.17 ? 8 : 1.5; wx = a.x * s; wz = a.z * s; acc = 90; break; }
         case 'stumble': wx = wz = 0; acc = 9; break;
@@ -590,7 +651,7 @@ export class Match {
       else if (this.piece?.taker !== p.id) want = this.bearing(p, b.p);
       if (!['slide', 'poke', 'stumble', 'dive'].includes(a.kind)) p.facing = turnTo(p.facing, want, PLAYER.turn * dt);
       p.run = turnTo(p.run, p.facing, 5 * dt);
-      p.noTouch -= dt; p.touchCd -= dt; p.skillCd -= dt; p.touchT += dt;
+      p.noTouch -= dt; p.touchCd -= dt; p.skillCd -= dt; p.dashCd -= dt; p.touchT += dt;
     }
     // Bodies push each other apart.
     const n = this.players.length;
@@ -603,6 +664,16 @@ export class Match {
         // A beaten defender gives way instead of acting as a wall.
         const o = (min - d) / d, a = p.fooled > 0 ? 0.9 : q.fooled > 0 ? 0.1 : clamp(0.5 + (q.attr.hold - p.attr.hold) * 0.6, 0.2, 0.8);
         p.x -= dx * o * a; p.z -= dz * o * a; q.x += dx * o * (1 - a); q.z += dz * o * (1 - a);
+      }
+    }
+    // Until the kick-off is taken everybody stays in his own half, opponents out of the circle too.
+    if (this.piece?.kind === 'kickoff') for (const q of this.players) {
+      if (q.id === this.piece.taker) continue;
+      const d = dirOf(q.team);
+      if (q.x * d > -KICKOFF_LINE) { q.x = -KICKOFF_LINE * d; if (q.vx * d > 0) q.vx = 0; }
+      const r = hyp(q.x, q.z);
+      if (q.team !== this.piece.team && r < CIRCLE + 0.3 && r > 0.01) {
+        const k = (CIRCLE + 0.3) / r; q.x *= k; q.z *= k;
       }
     }
     // Opponents respect the distance on restarts.
@@ -699,7 +770,16 @@ export class Match {
   private dribble(p: Player) {
     const b = this.ball;
     const rx = b.p.x - p.x, rz = b.p.z - p.z, d = hyp(rx, rz);
-    if (d > 2.6) { this.owner = -1; return; }
+    if (p.loose && p.touchCd <= 0 && d < PLAYER.foot) {
+      p.loose = false;
+      if (p.act.kind === 'dash') this.setAct(p, 'none', 0);
+      // First touch after the run: kill the pace of the ball and his own before going anywhere else.
+      p.vx *= 0.7; p.vz *= 0.7;
+      b.v = v3(p.vx, 0, p.vz); b.w = rollingSpin(b.v); p.touchCd = 0.07; p.touchT = 0;
+      this.emit('touch', { power: 4 });
+      return;
+    }
+    if (d > (p.loose ? 3.4 : 2.6)) { this.owner = -1; return; }
     if ((p.kick || this.aim?.id === p.id) && b.p.y < 0.6) {
       // About to strike: gather the ball to the kicking foot, wherever the last touch left it.
       const fx = p.x + Math.cos(p.facing) * 0.55 - b.p.x, fz = p.z + Math.sin(p.facing) * 0.55 - b.p.z;
@@ -707,7 +787,9 @@ export class Match {
       b.w = rollingSpin(b.v);
       return;
     }
-    if (p.touchCd > 0 || b.p.y > 0.55 || d > PLAYER.foot || this.busy(p) && p.act.kind !== 'shot') return;
+    // Changing direction he stretches a leg to drag the ball round; running straight he waits for it.
+    const against = b.v.x * p.wx + b.v.z * p.wz < 0.5 * hyp(b.v.x, b.v.z) * hyp(p.wx, p.wz);
+    if (p.touchCd > 0 || b.p.y > 0.55 || d > (against ? 1.15 : PLAYER.foot) || this.busy(p) && p.act.kind !== 'shot' && p.act.kind !== 'dash') return;
     const w = hyp(p.wx, p.wz);
     if (w < 0.5) {
       // Trap under the sole.
@@ -721,9 +803,11 @@ export class Match {
     const bs = b.v.x * nx + b.v.z * nz, lateral = b.v.x * -nz + b.v.z * nx;
     const turning = Math.abs(lateral) > 1.6 || Math.abs(side) > 0.34;
     if (!turning && ahead > 0.42 && bs > w * 0.7) return;
-    const sprint = w > PLAYER.jog + 0.6;
-    const push = (sprint ? 2.9 : 1.5) + (ahead < 0.15 ? 0.9 : 0);
-    const sp = Math.min(w * p.attr.speed, hyp(p.vx, p.vz) + 2.5) + push; // his own pace, or he outruns himself
+    const push = 1.6 + (ahead < 0.15 ? 0.9 : 0);
+    // Paced on how fast he is already going that way: his own speed, not the stick's, or the ball
+    // runs off while he is still turning.
+    const going = p.vx * nx + p.vz * nz;
+    const sp = clamp(going + 2.5, 1.2, w * p.attr.speed) + (going < 0 ? 0.6 : push);
     const corr = clamp(-side * 3.2, -2.2, 2.2);
     b.v = v3(nx * sp - nz * corr, 0, nz * sp + nx * corr);
     b.w = v3();
@@ -734,6 +818,7 @@ export class Match {
 
   private take(p: Player) {
     const b = this.ball;
+    p.loose = false; this.taken = this.tick; this.buf[p.team].kind = '';
     if (this.owner >= 0 && this.players[this.owner].team !== p.team) this.stats[p.team].steals++;
     if (this.receiver >= 0 && this.players[this.receiver].team === p.team && this.lastKicker !== p.id) this.stats[p.team].passesOk++;
     this.owner = p.id; this.receiver = -1; this.shot = null; this.lastTouch = p.team;
@@ -780,6 +865,13 @@ export class Match {
           if (d < 0.5) { this.parry(p, Math.sign(b.p.z - p.z) || 1); return; }
         }
         continue;
+      }
+      if (own && own.team !== p.team && own.loose) {
+        if (p.fooled > 0 || b.p.y > 0.7 || d > 0.72) continue;
+        // Knocked on too far and somebody crosses its path: it is his. If the runner is right
+        // there, shoulder to shoulder, he may burst through anyone who does not actually tackle.
+        if (dist(own, b.p) < 1.25 && this.rand() < burstChance(own.attr, p.attr)) { p.fooled = 0.45; this.emit('fooled', { id: p.id }); continue; }
+        own.noTouch = 0.4; this.setAct(own, 'none', 0); this.take(p); this.emit('tackle', { id: p.id }); return;
       }
       if (own) {
         // Steal on proximity only if the carrier has let the ball run.
@@ -835,7 +927,7 @@ export class Match {
     if (onBall) {
       if (own && own.team === p.team) return false;
       a.y = 1;
-      if (own && !slide && !own.gk && this.rand() < rideChance(own.attr, p.attr)) {
+      if (own && !slide && !own.gk && !this.away(own) && this.rand() < rideChance(own.attr, p.attr)) {
         // Shrugged off: the carrier keeps it and the tackler is left behind for a moment.
         p.fooled = 0.35; own.noTouch = 0;
         this.emit('tackle', { id: p.id, power: 3 });
@@ -847,7 +939,7 @@ export class Match {
         this.owner = -1;
         b.v = v3(a.x * 7 + (this.rand() - 0.5) * 3, 1.2, a.z * 7 + (this.rand() - 0.5) * 3); b.w = v3();
         p.noTouch = 0.3;
-      } else { this.owner = p.id; b.v = v3(p.vx * 0.5, 0, p.vz * 0.5); b.w = v3(); p.touchT = 0; p.think = 0.15; p.tx = a.x; p.tz = a.z; }
+      } else { this.owner = p.id; this.taken = this.tick; p.loose = false; b.v = v3(p.vx * 0.5, 0, p.vz * 0.5); b.w = v3(); p.touchT = 0; p.think = 0.15; p.tx = a.x; p.tz = a.z; }
       this.emit('tackle', { id: p.id, power: slide ? 8 : 4 });
       return true;
     }
@@ -950,7 +1042,7 @@ export class Match {
     }
   }
 
-  private place(kind: PieceKind, team: 0 | 1, x: number, z: number) {
+  place(kind: PieceKind, team: 0 | 1, x: number, z: number) {
     const put = (p: Player, px: number, pz: number) => {
       p.x = clamp(px, -PITCH.hx, PITCH.hx); p.z = clamp(pz, -PITCH.hz, PITCH.hz);
       p.vx = p.vz = 0; p.tx = p.x; p.tz = p.z; p.facing = p.run = this.bearing(p, { x, z });

@@ -11,7 +11,7 @@ export const noInput = (): Input => ({ mx: 0, mz: 0, sprint: false, pass: false,
 export type ActKind =
   | 'none' | 'pass' | 'shot' | 'lob' | 'header' | 'volley'
   | 'heelflick' | 'cut' | 'dragback' | 'stepover'
-  | 'slide' | 'poke' | 'stumble' | 'dive' | 'hold' | 'throw' | 'celebrate';
+  | 'dash' | 'slide' | 'poke' | 'stumble' | 'dive' | 'hold' | 'throw' | 'celebrate';
 
 export interface Act { kind: ActKind; t: number; dur: number; contact: number; x: number; y: number; z: number }
 
@@ -24,7 +24,8 @@ export interface Player {
   run: number; // lagged running direction, reference for skill moves
   act: Act;
   kick: Kick | null; // struck when the act reaches its contact time
-  noTouch: number; touchCd: number; skillCd: number;
+  noTouch: number; touchCd: number; skillCd: number; dashCd: number;
+  loose: boolean; // carrier has knocked the ball ahead and not caught up with it yet
   fooled: number; // seconds spent committed to the wrong side after a feint
   touchT: number; // time since last dribble touch (animation)
   // AI memory
@@ -44,11 +45,21 @@ export interface GameEvent { kind: EventKind; team?: 0 | 1; id?: number; power?:
 
 export interface Stats { shots: number; onTarget: number; goals: number; passes: number; passesOk: number; skills: number; steals: number; possession: number; headers: number; fouls: number; crosses: number; volleys: number }
 
-export interface Level { name: string; think: number; speed: number; blur: number; tackle: number; bite: number }
+export interface Level {
+  name: string;
+  think: number; // seconds between CPU decisions
+  speed: number; blur: number; // CPU running pace and shooting error
+  tackle: number; press: number; // CPU tackling rate, and how much harder it goes at the human
+  bite: number; // how readily the CPU falls for feints
+  grace: number; // seconds the human gets on the ball before being tackled
+  stray: number; // radians of error in CPU passes
+  keeper: number; // CPU goalkeeper's reaction and handling error
+  help: number; // metres within which the human's own defenders leave the ball to him
+}
 export const LEVELS: Level[] = [
-  { name: 'Facile', think: 0.38, speed: 0.91, blur: 1.6, tackle: 0.4, bite: 0.9 },
-  { name: 'Normale', think: 0.18, speed: 0.99, blur: 1.05, tackle: 0.8, bite: 0.65 },
-  { name: 'Difficile', think: 0.07, speed: 1.05, blur: 0.65, tackle: 1.4, bite: 0.45 },
+  { name: 'Facile', think: 0.6, speed: 0.8, blur: 3.4, tackle: 0.22, press: 0.35, bite: 0.95, grace: 1.5, stray: 0.18, keeper: 1.6, help: 0 },
+  { name: 'Normale', think: 0.48, speed: 0.85, blur: 2.8, tackle: 0.33, press: 0.5, bite: 0.85, grace: 1, stray: 0.12, keeper: 1.05, help: 0 },
+  { name: 'Difficile', think: 0.12, speed: 1.02, blur: 0.8, tackle: 1.1, press: 1.4, bite: 0.5, grace: 0.15, stray: 0, keeper: 0.65, help: 7 },
 ];
 
 export type { Ball };
