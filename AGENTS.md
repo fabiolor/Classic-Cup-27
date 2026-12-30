@@ -39,4 +39,4 @@ Prima di consegnare devono passare `npm test` e `npm run build`.
 - La grafica si controlla guardando immagini del gioco vero, non solo i test.
 - I controlli stanno su quattro tasti in fila (H J K L), a coppie attacco/difesa. Non aggiungerne altri.
 - Personaggi, nomi, marchi e sponsor sono originali: niente di SNK, FIFA, Inazuma Eleven o giocatori reali.
-- Il meteo agisce sulla palla, non sulla corsa dei giocatori. Unica eccezione: sul ghiaccio la scivolata non si ferma.
+- Il meteo agisce sulla palla, non sulla corsa dei giocatori. Unica eccezione: la scivolata, più lunga nel fango e senza fine sul ghiaccio.

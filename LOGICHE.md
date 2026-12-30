@@ -147,6 +147,21 @@ partita, tra il 25% e il 60% del tempo, annunciato. Il cielo cambia in 5 secondi
 - **Scivolata sul ghiaccio** (`SLIDE`): dura fino alla fine della lastra, perdendo pochissima velocità, o fino al bordo del
   campo. Per tutto il tragitto può prendere la palla, fare fallo e falciare l'arbitro. Finché scivola non si
   comanda, ma con H si passa a un compagno.
+- **Scivolata nel fango:** va circa una volta e mezza più lontano che sull'erba.
+- **Idea di fondo:** ogni terreno chiede un gioco diverso. Pioggia: palla alta sopra le pozze. Ghiaccio: niente scivolate.
+  Fango: palla a metà tra erba e acqua, scivolate più lunghe.
+- **La pioggia non ci riesce ancora.** Passaggi riusciti tra 14 e 28 metri, scelti a caso alti o bassi, computer contro
+  computer (±2 punti, ±4 con la pozza in mezzo):
+
+| | Basso | Alto |
+| --- | --- | --- |
+| Sole | 70% | 37% |
+| Pioggia, strada libera | 72% | 38% |
+| Pioggia, pozza sulla strada | 33% | 30% |
+| Fango | 71% | 40% |
+| Ghiaccio | 70% | 39% |
+| Neve | 76% | 35% |
+
 - Chi passa conosce il terreno: sulla neve e nel fango il passaggio rasoterra parte più forte. Una pozza sulla strada
   vale come un avversario: il computer la evita e l'anello del compagno diventa arancione. Il lancio la scavalca.
 - Gol a partita, computer contro computer, 200 partite per tipo (±0,12): sole 3,8; sole e pioggia 3,4; pioggia 3,3;

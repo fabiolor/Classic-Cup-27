@@ -769,10 +769,10 @@ export class Match {
     }
   }
 
-  /** Down on the ice: nothing stops him before the edge of it, or of the pitch. */
-  private gliding(p: Player) {
-    const a = p.act;
-    return a.kind === 'slide' && a.t >= SLIDE.down && a.t < SLIDE.reach && Math.abs(p.x) < PITCH.hx + 1 && Math.abs(p.z) < PITCH.hz + 1 && this.weather.surface(p.x, p.z).kind === 'ice';
+  /** Pace of the clock for someone sliding on slippery ground. Past the edge of the pitch everything stops as usual. */
+  private glide(p: Player) {
+    const a = p.act, on = a.kind === 'slide' && a.t >= SLIDE.down && a.t < SLIDE.reach && Math.abs(p.x) < PITCH.hx + 1 && Math.abs(p.z) < PITCH.hz + 1 && SLIDE.clock[this.weather.surface(p.x, p.z).kind];
+    return on || 1;
   }
 
   private runActs(dt: number) {
@@ -781,7 +781,7 @@ export class Match {
       const a = p.act;
       if (a.kind === 'none') continue;
       const t0 = a.t;
-      a.t += this.gliding(p) ? dt * SLIDE.ice : dt;
+      a.t += dt * this.glide(p);
       if (p.kick && a.t >= a.contact) {
         // Never swing at thin air: wait the instant it takes for the ball to be in reach.
         if (this.owner === p.id && !this.piece && dist(p, b.p) > 1.25) { a.t = t0; continue; }
