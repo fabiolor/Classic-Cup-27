@@ -39,6 +39,9 @@ export const DASH = {
   ball: 12.1, // the ball is knocked on ahead at this pace
 };
 
+/** A carrier who stays within `room` metres is dawdling: from `from` to `full` seconds opponents get bolder and bolder. */
+export const DAWDLE = { room: 2, from: 0.8, full: 2 };
+
 export const CIRCLE = 7.5; // radius of the centre circle
 
 export const LOB_HOLD = 0.17; // seconds: a shorter press on pass is a ground pass, a longer one a cross

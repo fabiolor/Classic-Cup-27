@@ -301,12 +301,14 @@ function press(m: Match, p: Player, own: Player, g: { x: number; z: number }) {
   if (p.think <= 0) {
     p.think = m.level.think;
     // Refresh the pursuit point only when "thinking": this delay is what feints exploit.
-    const off = goalSide && D < 5 ? 0.75 : 0.2, lead = clamp(D / 9, 0, 0.7);
+    const bold = m.dawdling; // nobody keeps his distance from a man standing on the ball
+    const off = goalSide && D < 5 ? 0.75 - 0.35 * bold : 0.2, lead = clamp(D / 9, 0, 0.7);
     p.tx = b.x + own.vx * lead + ((g.x - b.x) / L) * off;
     p.tz = b.z + own.vz * lead + ((g.z - b.z) / L) * off;
     const exposed = dist(own, b) > 0.75;
     const settled = m.settled(own);
-    if (settled && D < 1.5 && m.rand() < m.level.tackle * (exposed ? 0.6 : 0.09) * (m.human[own.team] ? m.level.press : 1)) { m.startTackle(p, 'poke', m.bearing(p, b)); return; }
+    const go = m.level.tackle * (exposed ? 0.6 : 0.09) * (m.human[own.team] ? m.level.press : 1);
+    if (settled && D < 1.5 && m.rand() < Math.max(go, m.level.rob * bold)) { m.startTackle(p, 'poke', m.bearing(p, b)); return; }
     if (settled && D > 1.3 && D < 2.6 && !goalSide && m.rand() < 0.1 * m.level.tackle) {
       m.startTackle(p, 'slide', Math.atan2(b.z + own.vz * 0.25 - p.z, b.x + own.vx * 0.25 - p.x));
       return;

@@ -355,3 +355,20 @@ describe('waiting for the kick-off', () => {
     }
   });
 });
+
+describe('standing on the ball', () => {
+  it('invites a tackle at every level', () => {
+    for (const level of LEVELS) {
+      let lost = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const m = new Match({ human: [true, false], seed, level }), p = m.players[3];
+        for (let t = 0; t < 1.5; t += DT) m.step([noInput(), null]);
+        m.piece = null; p.x = 0; p.z = 0; p.vx = p.vz = 0; p.kick = null;
+        m.ball.p = v3(0.5, 0.13, 0); m.ball.v = v3(); m.owner = 3;
+        for (let t = 0; t < 10 && m.owner < TEAM && m.lastTouch === 0 && m.phase === 'play'; t += DT) m.step([noInput(), null]);
+        if (m.lastTouch === 1 || m.owner >= TEAM) lost++;
+      }
+      expect(lost).toBeGreaterThan(8);
+    }
+  }, 20000);
+});

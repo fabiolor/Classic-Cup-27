@@ -59,12 +59,13 @@ export interface Level {
   grace: number; // seconds the human gets on the ball before being tackled
   stray: number; // radians of error in CPU passes
   keeper: number; // CPU goalkeeper's reaction and handling error
+  rob: number; // chance, at each decision, of going for the ball when the carrier dawdles
   help: number; // metres within which the human's own defenders leave the ball to him
 }
 export const LEVELS: Level[] = [
-  { name: 'Facile', think: 0.6, speed: 0.8, blur: 3.4, tackle: 0.22, press: 0.35, bite: 0.95, grace: 1.5, stray: 0.18, keeper: 1.6, help: 0 },
-  { name: 'Normale', think: 0.48, speed: 0.85, blur: 2.8, tackle: 0.33, press: 0.5, bite: 0.85, grace: 1, stray: 0.12, keeper: 1.05, help: 0 },
-  { name: 'Difficile', think: 0.12, speed: 1.02, blur: 0.8, tackle: 1.1, press: 1.4, bite: 0.5, grace: 0.15, stray: 0, keeper: 0.65, help: 7 },
+  { name: 'Facile', think: 0.6, speed: 0.8, blur: 3.4, tackle: 0.22, press: 0.35, bite: 0.95, grace: 1.5, stray: 0.18, keeper: 1.6, rob: 0.3, help: 0 },
+  { name: 'Normale', think: 0.48, speed: 0.85, blur: 2.8, tackle: 0.33, press: 0.5, bite: 0.85, grace: 1, stray: 0.12, keeper: 1.05, rob: 0.5, help: 0 },
+  { name: 'Difficile', think: 0.12, speed: 1.02, blur: 0.8, tackle: 1.1, press: 1.4, bite: 0.5, grace: 0.15, stray: 0, keeper: 0.65, rob: 0.7, help: 7 },
 ];
 
 export type { Ball };

@@ -91,6 +91,9 @@ punti sopra il 3 e abbassano quello dei punti sotto. I duelli del punto 5 usano 
 - In attacco ogni giocatore avanza verso la sua zona e cerca una linea di passaggio libera (`ai.ts`).
 - In difesa uno va sulla palla, uno copre, gli altri marcano a zona stringendo vicino alla porta.
 - Quando la palla è del giocatore umano, il computer gli lascia un attimo di respiro prima di contrastarlo.
+- **Chi resta fermo con la palla viene attaccato.** Dopo 0,8 secondi nello stesso raggio di 2 metri gli avversari si
+  avvicinano e contrastano sempre più spesso, fino al massimo dopo 2 secondi (`DAWDLE` in `constants.ts`, `rob` in
+  `LEVELS`). A Normale la palla si perde di solito in circa 3 secondi. Chi corre non è toccato da questa regola.
 - Il livello di difficoltà cambia solo il computer: riflessi, corsa, errori di tiro e passaggio, aggressività, portiere
   (`LEVELS` in `types.ts`). Si somma alle caratteristiche della squadra.
 - **Il computer non adatta il gioco alle proprie caratteristiche:** con 0 in Attacco gioca come con 5.

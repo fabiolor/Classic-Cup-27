@@ -1,4 +1,4 @@
-import { AIM, CIRCLE, DASH, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
+import { AIM, CIRCLE, DASH, DAWDLE, AREA, BALL, DIVE_SPEED, DT, GOAL, HALF_SECONDS, LOB_HOLD, PITCH, PLAYER, TEAM } from './constants';
 import { bounceOff, cloneBall, collideGoals, newBall, rollingSpin, solveLob, solveShot, stepBall } from './ball';
 import { Birds } from './birds';
 import { Referee, rollFacing, rollSpeed } from './referee';
@@ -27,6 +27,10 @@ export class Match {
   lastTouch: 0 | 1 = 0;
   lastKicker = -1;
   taken = 0; // tick the current carrier got the ball
+  /** Where the carrier was when he last got anywhere, and how long ago. */
+  private spot = { id: -1, x: 0, z: 0, t: 0 };
+  /** 0 while the carrier is going somewhere, up to 1 when he just stands on the ball. */
+  get dawdling() { return clamp((this.spot.t - DAWDLE.from) / (DAWDLE.full - DAWDLE.from), 0, 1); }
   /** Where and when the receiver of a forward pass meets the ball. */
   meeting: { x: number; z: number; at: number } | null = null;
   receiver = -1; // player a pass (or a self-flick) is meant for
@@ -121,6 +125,9 @@ export class Match {
     for (const p of this.players) { p.wx = 0; p.wz = 0; }
     this.pickActive(dt);
     const live = this.phase === 'play';
+    const own = this.owner >= 0 && !this.piece ? this.players[this.owner] : null;
+    if (!own || own.id !== this.spot.id || dist(own, this.spot) > DAWDLE.room) this.spot = { id: own ? own.id : -1, x: own?.x ?? 0, z: own?.z ?? 0, t: 0 };
+    else this.spot.t += dt;
     if (live) runAI(this, dt);
     for (const t of [0, 1] as const) {
       const inp = inputs[t];
