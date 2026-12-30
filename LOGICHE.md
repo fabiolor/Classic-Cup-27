@@ -22,7 +22,9 @@ piede: condurla è una serie di tocchi, e tra un tocco e l'altro chiunque può p
 
 - **Passaggio.** Va al compagno nella direzione scelta. In avanti la palla è mandata dove lui *sarà*, sulla corsa verso
   la sua zona; indietro va sui piedi (`passing.ts`). Se in quella direzione non c'è nessuno, va nello spazio.
-- **Cross e lancio.** Stesso tasto tenuto premuto più di 0,17 secondi.
+- **Cross e lancio.** Stesso tasto tenuto premuto più di 0,17 secondi. Il lancio (`LOB`, `planLob`) cade nello spazio
+  entro 8 metri dal compagno dove lui arriva in tempo e l'avversario più vicino no; il punto conta ad altezza petto, dove
+  la palla si prende davvero. In area invece la palla viene alzata sul compagno.
 - **Tiro.** Tocco: tiro rapido. Tenuto entro 25 metri: mira da dietro, al massimo 1,5 secondi. Più si aspetta, più è
   preciso.
 - **Al volo e di testa.** Tiro o passaggio premuti mentre la palla arriva.
@@ -150,17 +152,20 @@ partita, tra il 25% e il 60% del tempo, annunciato. Il cielo cambia in 5 secondi
 - **Scivolata nel fango:** va circa una volta e mezza più lontano che sull'erba.
 - **Idea di fondo:** ogni terreno chiede un gioco diverso. Pioggia: palla alta sopra le pozze. Ghiaccio: niente scivolate.
   Fango: palla a metà tra erba e acqua, scivolate più lunghe.
-- **La pioggia non ci riesce ancora.** Passaggi riusciti tra 14 e 28 metri, scelti a caso alti o bassi, computer contro
+- **Alto o basso.** Passaggi riusciti tra 14 e 28 metri, scelti a caso alti o bassi, computer contro
   computer (±2 punti, ±4 con la pozza in mezzo):
 
 | | Basso | Alto |
 | --- | --- | --- |
-| Sole | 70% | 37% |
-| Pioggia, strada libera | 72% | 38% |
-| Pioggia, pozza sulla strada | 33% | 30% |
-| Fango | 71% | 40% |
-| Ghiaccio | 70% | 39% |
-| Neve | 76% | 35% |
+| Sole | 69% | 64% |
+| Pioggia, strada libera | 67% | 59% |
+| Pioggia, pozza sulla strada | 47% | 52% |
+| Fango | 71% | 64% |
+| Ghiaccio | 69% | 58% |
+| Neve | 76% | 61% |
+
+  Un principiante simulato che lancia sempre perde di 1,6 gol col sole, contro 1,0 se passa basso (±0,12, 200 partite).
+  Con la pioggia le due scelte si equivalgono: 1,8 e 2,0. Le misure del punto 10 sono precedenti a questo lancio.
 
 - Chi passa conosce il terreno: sulla neve e nel fango il passaggio rasoterra parte più forte. Una pozza sulla strada
   vale come un avversario: il computer la evita e l'anello del compagno diventa arancione. Il lancio la scavalca.

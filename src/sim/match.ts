@@ -8,7 +8,7 @@ import { ActKind, Aim, GameEvent, Input, LEVELS, Level, Phase, Piece, PieceKind,
 import { home, runAI } from './ai';
 import { SQUAD, burstChance, rideChance } from './attrs';
 import { Sheet, WORTH, even, over, shape } from './sheet';
-import { Lane, PassPlan, margin, passSpeed, planPass, runDir } from './passing';
+import { Lane, PassPlan, margin, passSpeed, planPass, planLob, LOB, runDir } from './passing';
 
 export const dirOf = (team: 0 | 1) => (team === 0 ? 1 : -1);
 const newStats = (): Stats => ({ shots: 0, onTarget: 0, goals: 0, passes: 0, passesOk: 0, skills: 0, steals: 0, possession: 0, headers: 0, fouls: 0, crosses: 0, volleys: 0 });
@@ -610,11 +610,11 @@ export class Match {
       if (clear) { tx = p.x + k.dx * 24; tz = p.z + k.dz * 24; }
       else if (chip) { tx = dirOf(p.team) * (PITCH.hx + 0.6); tz = clamp(p.z * 0.3 + k.dz * 2.5, -2.6, 2.6); }
       else {
-        // In the box the ball is hung up for him; elsewhere it drops into his run.
+        // In the box the ball is hung up for him; elsewhere it comes down in the space he can get to first.
         const box = this.goalDist(mate!, p.team) < 17;
-        const plan = planPass(this.players, from, mate!, box ? () => 0.45 : flightTime, this.lane);
+        const plan = box ? planPass(this.players, from, mate!, () => 0.45, this.lane) : planLob(this.players, from, mate!, flightTime);
         tx = plan.x; tz = plan.z;
-        if (plan.run && !box) this.meeting = { x: tx, z: tz, at: this.tick + plan.time / DT };
+        if (!box) { const l = hyp(tx - from.x, tz - from.z) || 1; tx += ((tx - from.x) / l) * LOB.drop; tz += ((tz - from.z) / l) * LOB.drop; }
         this.receiver = mate!.id;
         if (Math.abs(p.z) > 12 && this.goalDist(mate!, p.team) < 16) st.crosses++;
       }

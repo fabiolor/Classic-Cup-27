@@ -107,3 +107,31 @@ export function planPass(players: Player[], from: XZ, mate: Player, flight?: (L:
   }
   return best!;
 }
+
+/** High balls. They are won in the air, at chest height, a couple of metres short of where they would land. */
+export const LOB = {
+  drop: 2, // metres between the two
+  early: 0.18, // and seconds
+  reach: [2, 4, 6, 8], ways: 12, // spots tried around the team-mate
+  ahead: 0.05, run: 0.06, // worth of a metre gained towards goal, cost of a metre he has to run
+};
+/**
+ * Where to hang a high ball: in the space near the team-mate that he reaches in time and the
+ * quickest opponent does not. `x`, `z` is where it is brought down, not where it would land.
+ */
+export function planLob(players: Player[], from: XZ, mate: Player, flight: (L: number) => number) {
+  const d = sign(mate.team), RUN = PLAYER.sprint * 0.85 * mate.attr.speed;
+  const T0 = flight(dist(from, mate)), v = hyp(mate.vx, mate.vz) || 1, lead = Math.min(v * T0 * 0.5, 2.5) / v;
+  const cx = mate.x + mate.vx * lead, cz = mate.z + mate.vz * lead; // where his own run is taking him
+  let best = { x: cx, z: cz, safe: -9 }, bs = -1e9;
+  for (const r of [0, ...LOB.reach]) for (let i = 0; i < (r ? LOB.ways : 1); i++) {
+    const a = (i / LOB.ways) * Math.PI * 2;
+    const at = { x: clamp(cx + Math.cos(a) * r, -PITCH.hx + 1.5, PITCH.hx - 2.5), z: clamp(cz + Math.sin(a) * r, -PITCH.hz + 1.5, PITCH.hz - 1.5) };
+    const T = flight(dist(from, at) + LOB.drop) - LOB.early, run = dist(mate, at);
+    const late = Math.max(0, 0.15 + Math.max(0, run - 0.5) / RUN - T);
+    const safe = margin(players, from, at, T, mate.team, false) - late;
+    const s = clamp(safe, -1.5, 0.6) * 3 - late * 6 + (at.x - mate.x) * d * LOB.ahead - run * LOB.run;
+    if (s > bs) { bs = s; best = { ...at, safe }; }
+  }
+  return best;
+}
