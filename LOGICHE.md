@@ -167,20 +167,38 @@ Conta solo questo: il computer contro il computer serve a trovare gli errori gro
 
 ### Ultime misure
 
-Regole versione 1, livello Normale, 1200 partite, principiante simulato contro computer. Gol di differenza a partita per
+Regole versione 2 (con meteo e arbitri sorteggiati), livello Normale, 1200 partite, principiante simulato contro computer. Gol di differenza a partita per
 ogni punto, errore standard 0,03:
 
 | Caratteristica | In mano al giocatore | In mano al computer |
 | --- | --- | --- |
-| Attacco | +0,05 | +0,21 |
-| Difesa | +0,10 | +0,12 |
-| Velocità | 0,00 | +0,11 |
-| Teamwork | -0,02 | +0,22 |
-| Tecnica | +0,12 | +0,02 |
+| Attacco | 0,00 | +0,21 |
+| Difesa | +0,13 | +0,09 |
+| Velocità | +0,04 | +0,12 |
+| Teamwork | +0,05 | +0,25 |
+| Tecnica | +0,12 | +0,01 |
 
-**Non è ancora bilanciato:** Teamwork e Velocità non danno niente al principiante simulato, mentre Teamwork e Attacco
+Le differenze rispetto alla versione 1, senza meteo, rientrano nel caso: il meteo non cambia il valore delle
+caratteristiche.
+
+**Non è ancora bilanciato:** Attacco, Velocità e Teamwork danno poco o niente al principiante simulato, mentre Teamwork e Attacco
 sono le armi migliori del computer. Prima di toccare i pesi va controllato con una persona vera, perché il principiante
 simulato non sfrutta né gli spazi né la corsa.
 
-Computer contro computer, 1200 partite sorteggiate: le squadre sbilanciate vincono il 41% e perdono il 39% contro quelle
+Il meteo cambia invece la difficoltà. Principiante simulato contro computer, Normale, 240 partite per riga:
+
+| | Gol fatti | Gol subiti |
+| --- | --- | --- |
+| Sole | 0,94 | 2,11 |
+| Neve | 0,88 | 2,21 |
+| Pioggia, poi fango | 0,90 | 2,40 |
+| Sole, poi pioggia | 0,81 | 2,36 |
+| Pioggia, poi ghiaccio | 0,63 | 2,69 |
+| Pioggia tutta la partita | 0,57 | 2,59 |
+| Arbitro grasso, col sole | 0,95 | 1,96 |
+| Arbitro superallenato, col sole | 0,91 | 2,12 |
+
+Il computer evita le pozze, il principiante simulato no: da verificare con una persona prima di correggere.
+
+Computer contro computer, 1200 partite sorteggiate, prima del meteo: le squadre sbilanciate vincono il 41% e perdono il 39% contro quelle
 equilibrate. Gol a partita: 3,6.
