@@ -335,11 +335,12 @@ export class Match {
       if (press('shoot')) this.buf[t] = { kind: 'shot', t: 1 };
       if (press('pass')) this.buf[t] = { kind: 'pass', t: 0.7 };
       if (press('lob') || (this.buf[t].kind === 'pass' && this.passHold[t] >= LOB_HOLD)) this.buf[t] = { kind: 'lob', t: 0.7 };
-    } else if (!this.busy(p) && !this.piece) {
-      if (press('skill')) {
+    } else if ((!this.busy(p) || p.act.kind === 'slide') && !this.piece) {
+      if (press('skill')) { // even from the floor: a slide on ice can take seconds
         const o = this.team(t).filter((q) => !q.gk && q !== p).sort((a, b) => dist(a, this.ball.p) - dist(b, this.ball.p))[0];
         this.active[t] = o.id; this.switchCd[t] = 1.2;
-      } else if (press('shoot')) this.startTackle(p, 'slide', m ? Math.atan2(mz, mx) : p.facing);
+      } else if (this.busy(p)) return;
+      else if (press('shoot')) this.startTackle(p, 'slide', m ? Math.atan2(mz, mx) : p.facing);
       else if (press('pass') || press('lob')) {
         this.passHold[t] = -1; this.poked[t] = this.tick;
         this.startTackle(p, 'poke', this.bearing(p, this.ball.p));

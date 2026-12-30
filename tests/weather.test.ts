@@ -3,6 +3,7 @@ import { newBall, rollingSpin, stepBall } from '../src/sim/ball';
 import { DT, PITCH } from '../src/sim/constants';
 import { v3 } from '../src/sim/math';
 import { Match } from '../src/sim/match';
+import { noInput } from '../src/sim/types';
 import { passSpeed } from '../src/sim/passing';
 import { GROUNDS, PLANS, Plan, WEATHER, Weather, forecast } from '../src/sim/weather';
 
@@ -72,6 +73,15 @@ describe('weather', () => {
     expect(short).toBeGreaterThan(8); expect(short).toBeLessThan(8 + grass);
     expect(long).toBeGreaterThan(20); expect(long).toBeLessThan(20 + grass);
     expect(length('ice', 99)).toBeLessThan(PITCH.hx + 2.1); // the pitch ends before the ice does
+  });
+  it('lets the player switch away from someone sliding on ice', () => {
+    const m = new Match({ human: [true, false], seed: 3, weather: 'sun' }), p = m.players[5];
+    m.phase = 'play'; m.piece = null; m.weather.surface = () => GROUNDS.ice;
+    p.x = 0; p.z = 12; m.active[0] = 5; m.owner = 15; m.lastTouch = 1; m.players[15].x = 20; m.ball.p = v3(20.4, 0.13, m.players[15].z); m.startTackle(p, 'slide', 0);
+    for (let i = 0; i < 60; i++) m.step([noInput(), null]);
+    expect(p.act.kind).toBe('slide'); m.active[0] = 5; (m as any).switchCd[0] = 9; // whatever the automatic switch has done meanwhile
+    m.step([{ ...noInput(), skill: true }, null]);
+    expect(m.active[0]).not.toBe(5); expect(p.act.kind).toBe('slide');
   });
   it('is part of what the seed decides', () => {
     const run = () => { const m = new Match({ human: [false, false], seed: 21, weather: 'rain-ice' }); for (let i = 0; i < 6000; i++) m.step(); return JSON.stringify([m.ball, m.score, m.weather.at]); };
