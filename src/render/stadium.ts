@@ -1,3 +1,4 @@
+import { LETTERS, icon } from '../art';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CIRCLE, AREA, GOAL, PITCH } from '../sim/constants';
@@ -237,7 +238,7 @@ export class Stadium {
   }
 
   private boards() {
-    const ads = [['CLASSIC CUP 27', '#0b3fae', '#fff'], ['GOLAZO COLA', '#f7c81e', '#161616'], ['TURBO GOMME', '#dc2430', '#fff'], ['RADIO CURVA', '#f7f8fb', '#0b3fae'], ['BAR DA GINO', '#17845a', '#fff']];
+    const ads = [['COPPA DEL CASO', '#0b3fae', '#ffd92e'], ['GOLAZO COLA', '#f7c81e', '#161616'], ['TURBO GOMME', '#dc2430', '#fff'], ['RADIO CURVA', '#f7f8fb', '#0b3fae'], ['BAR DA GINO', '#17845a', '#fff']];
     const geo: THREE.BufferGeometry[][] = ads.map(() => []);
     const board = (x: number, z: number, ry: number, i: number) => geo[i % ads.length].push(new THREE.BoxGeometry(8, 1.15, 0.2).rotateY(ry).translate(x, 0.6, z));
     for (let i = 0; i < 12; i++) board((i - 5.5) * 8, -hz - 5, 0, i);
@@ -247,7 +248,8 @@ export class Stadium {
         c.fillStyle = bg; c.fillRect(0, 0, 1024, 160);
         const g = c.createLinearGradient(0, 0, 0, 160); g.addColorStop(0, 'rgba(255,255,255,.28)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(10,10,60,.3)');
         c.fillStyle = g; c.fillRect(0, 0, 1024, 160);
-        c.fillStyle = fg; c.font = 'italic 900 104px "Arial Black", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 512, 86, 960);
+        const mine = i === 0; if (mine) c.drawImage(icon, 16, 4, 152, 152); // our own board carries the trophy
+        c.fillStyle = fg; c.font = `92px ${LETTERS}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.setTransform(1, 0, -0.16, 1, 14, 0); c.fillText(t, mine ? 584 : 512, 84, mine ? 800 : 940);
       });
       const m = new THREE.Mesh(mergeGeometries(geo[i])!, celMaterial(0xffffff, map, 'flat')); m.castShadow = true; this.group.add(m);
     });

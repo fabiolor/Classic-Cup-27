@@ -1,3 +1,4 @@
+import { LETTERS } from '../art';
 import * as THREE from 'three';
 import { BALL, DT, PITCH } from '../sim/constants';
 import { cloneBall, flightStep, solveShot } from '../sim/ball';
@@ -29,10 +30,11 @@ const shoot = (m: Match): Snap => ({ p: m.players.map((p) => [p.x, p.y, p.z, p.f
 
 /** Words over somebody's head. */
 function cue(text: string, color: string) {
-  const c = document.createElement('canvas'), x = c.getContext('2d')!, font = 'italic 900 84px "Arial Black", Arial, sans-serif';
+  text = text.replace(/ /g, '  '); // the face has narrow spaces
+  const c = document.createElement('canvas'), x = c.getContext('2d')!, font = `84px ${LETTERS}`;
   x.font = font; c.width = Math.ceil(x.measureText(text).width) + 48; c.height = 120;
   x.font = font; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 22; x.strokeStyle = '#10142e'; x.fillStyle = color;
-  x.strokeText(text, 22, 62); x.fillText(text, 22, 62);
+  x.setTransform(1, 0, -0.14, 1, 9, 0); x.strokeText(text, 22, 62); x.fillText(text, 22, 62);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
   s.renderOrder = 11; s.visible = false; s.userData.wide = c.width / c.height;

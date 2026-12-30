@@ -11,6 +11,9 @@ import { Controls } from './controls';
 import { Sound } from './audio';
 import type { Mood } from './commentary';
 
+import { LOGO, ready } from './art';
+
+await ready;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = new View($<HTMLCanvasElement>('c'));
 const controls = new Controls(), sound = new Sound();
@@ -91,7 +94,7 @@ function intro() {
   $('intro').innerHTML = `<b>${SKIES[match.weather.plan][0]}</b><span>Arbitra ${name}: ${how}</span>`; $('intro').hidden = false;
   clearTimeout(introT); introT = window.setTimeout(() => { $('intro').hidden = true; }, 6000);
 }
-const stage = () => { $('draw').classList.toggle('trial', trial || state === 'tune'); $('pick').hidden = !trial || state === 'tune'; if (!$('pick').hidden) choosers(); $('dt').textContent = state === 'tune' ? 'Cambio al volo' : trial ? 'Prova squadre' : 'Coppa del Caso'; };
+const stage = () => { $('draw').classList.toggle('trial', trial || state === 'tune'); $('pick').hidden = !trial || state === 'tune'; if (!$('pick').hidden) choosers(); if (state === 'tune' || trial) $('dt').textContent = trial && state !== 'tune' ? 'Prova squadre' : 'Cambio al volo'; else $('dt').innerHTML = LOGO; };
 /** Opponents are on the table from the start: whether to throw again is a choice, not a blind bet. */
 function table(human: boolean) {
   sound.start();
@@ -140,7 +143,7 @@ function start(human: boolean) {
 }
 
 function menu(title: string, sub: string, resume = false) {
-  $('ttl').textContent = title; $('sub').textContent = sub;
+  if (title === HOME[0]) $('ttl').innerHTML = LOGO; else $('ttl').textContent = title; $('sub').textContent = sub;
   $('go').textContent = resume ? 'Riprendi' : 'Gioca';
   $('watch').textContent = resume ? 'Abbandona la partita' : 'Guarda CPU contro CPU';
   $('extra').hidden = resume;
@@ -148,6 +151,7 @@ function menu(title: string, sub: string, resume = false) {
   $('go').focus();
 }
 const HOME = ['Coppa del Caso', 'Le squadre le decidono i dadi. Attacchi sempre verso destra.'] as const;
+$('ttl').innerHTML = LOGO;
 
 // ---------------------------------------------------------------- the log
 

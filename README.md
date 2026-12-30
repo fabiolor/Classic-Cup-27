@@ -1,4 +1,4 @@
-# Classic Cup 27
+# Coppa del Caso
 
 Prototipo di calcio arcade in vero 3D per browser: 11 contro 11, due tempi da 2 minuti.
 Fisica realistica per la palla, giocatori volutamente arcade.
@@ -71,6 +71,16 @@ superallenato e grasso (`REFS`; tabella in `LOGICHE.md`). È un corpo vero: la p
 secondi, una scivolata lo fa rotolare dal dolore. Il gioco non si ferma. Distanze, soglie e durate sono in `REF`.
 
 ## Stile grafico
+
+Logo e icona (`src/art/`) sono disegnati da `scripts/logo.py`: un dado con i manici e il piede di una coppa, che nel logo
+fa da ultima "O". Le lettere sono tracciati, quindi non dipendono da alcun font installato.
+
+I font sono incorporati nel file unico (`src/fonts/`), entrambi con licenza SIL OFL 1.1, il cui testo è accanto ai file:
+
+- **Dela Gothic One**, © 2020 The Dela Gothic Project Authors: titoli, scritte in campo, numeri di maglia, cartelloni.
+- **Rubik**, © 2015 The Rubik Project Authors: tutti i testi piccoli.
+
+Le scritte su canvas si disegnano una volta sola, perciò il gioco aspetta i font (`ready` in `src/art.ts`) prima di partire.
 
 I giocatori sono disegnati come un cartone animato (`src/render/toon.ts`): toni netti, pieghe sulle maglie, contorno a
 china, volti dipinti in 2D. Le pose vengono tenute circa 0,075 s (`HOLD` in `src/render/figure.ts`), tranne all'inizio

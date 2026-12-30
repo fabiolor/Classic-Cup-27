@@ -23,13 +23,9 @@ Rifatto: vedi `SUONI.md`. Da giudicare a orecchio con "Prova suoni" nel menu, un
 
 ## 4. Logo e font
 
-- **Logo** di *Coppa del Caso*, per menu, icona della scheda e cartelloni a bordo campo (oggi c'è ancora "CLASSIC CUP 27").
-  Disegno originale. Farlo solo dopo aver controllato che il nome sia libero.
-- **Font** più adatto allo stile cartone animato, al posto di Arial Black e Trebuchet, che cambiano da un computer
-  all'altro. Serve per titoli, scritte in campo ("GOL!"), numeri delle maglie e cartelloni; per i testi piccoli conta la
-  leggibilità. Deve avere le lettere accentate e una licenza che permetta di incorporarlo nel file unico (per esempio
-  OFL), annotata nel repo.
+Realizzati: vedi "Stile grafico" nel `README.md`. Il nome "Coppa del Caso" non risulta usato da altri giochi in una
+ricerca sul web, ma questa non è una verifica di marchio: prima di pubblicare va cercato nelle banche dati UIBM ed EUIPO.
 
 ## Ordine
 
-Restano, indipendenti tra loro, font e logo.
+Niente di deciso resta da realizzare. Restano i giudizi di chi gioca segnati sopra.

@@ -1,3 +1,4 @@
+import { LETTERS } from '../art';
 import * as THREE from 'three';
 import { clamp, hyp, lerp, smooth } from '../sim/math';
 import { ROLL } from '../sim/referee';
@@ -45,9 +46,9 @@ function numberTexture(n: string, fg: string) {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const x = c.getContext('2d')!;
-  x.font = '900 104px "Arial Black", Arial, sans-serif';
+  x.font = `${n.length > 1 ? 84 : 104}px ${LETTERS}`;
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = fg;
-  x.fillText(n, 64, 70);
+  x.fillText(n, 64, 68, 124);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;

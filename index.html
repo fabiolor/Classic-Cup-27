@@ -2,13 +2,15 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<title>Classic Cup 27</title>
+<title>Coppa del Caso</title>
 <meta name="claude:search" content="Prototipo giocabile di calcio arcade in 3D, 11 contro 11, partite di due tempi da due minuti. Si gioca con tastiera o gamepad contro il computer: passaggi, cross, dribbling, colpo di tacco e tiro mirato con camera alle spalle dell'attaccante. Arcade soccer football game, retro style, Three.js.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
+@font-face{font-family:"Dela Gothic One";src:url("./src/fonts/dela-gothic-one.woff2") format("woff2");font-display:block}
+@font-face{font-family:Rubik;font-weight:300 900;src:url("./src/fonts/rubik.woff2") format("woff2");font-display:block}
 :root{color-scheme:light;--blue:#0b3fae;--sun:#ffd92e;--red:#d7202f;--ink:#0a1b3d}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#8fd0f5;color:var(--ink);font:600 16px/1.4 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd0f5;color:var(--ink);font:600 16px/1.4 Rubik,"Segoe UI",system-ui,sans-serif}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #radar{position:fixed;top:14px;right:16px;width:190px}
 button{font:inherit;cursor:pointer;border:0}
@@ -17,7 +19,7 @@ button:focus-visible{outline:4px solid var(--red);outline-offset:3px}
 #score{position:fixed;top:14px;left:16px;display:flex;font-size:22px;font-weight:800;color:#fff;transform:skewX(-9deg);box-shadow:0 4px 0 #0004}
 #score>*{padding:5px 13px}#score .n{background:#fff;color:var(--ink);font-variant-numeric:tabular-nums;min-width:74px;text-align:center}
 #score .c{background:var(--ink);font-variant-numeric:tabular-nums}
-#msg{position:fixed;left:0;right:0;top:27%;text-align:center;font:italic 900 clamp(44px,10vw,128px)/.95 "Arial Black",Impact,sans-serif;color:var(--sun);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 7px 0 var(--ink);pointer-events:none;opacity:0}
+#msg{position:fixed;left:0;right:0;top:27%;text-align:center;font:400 clamp(44px,10vw,128px)/.95 "Dela Gothic One",Impact,sans-serif;color:var(--sun);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 7px 0 var(--ink);pointer-events:none;opacity:0}
 #msg.on{animation:pop 1.5s both}#msg.long{animation-duration:3.4s}
 @keyframes pop{0%{opacity:0;transform:scale(2) skewX(-8deg)}14%{opacity:1;transform:scale(1) skewX(-8deg)}82%{opacity:1;transform:scale(1.03) skewX(-8deg)}100%{opacity:0;transform:scale(1.1) skewX(-8deg)}}
 #hint{position:fixed;left:0;right:0;bottom:16px;display:flex;justify-content:center;flex-wrap:wrap;gap:8px 16px;color:#fff;text-shadow:0 1px 3px #000b;pointer-events:none;padding:0 12px}
@@ -26,7 +28,8 @@ kbd{font:800 14px/1 inherit;font-family:inherit;background:#fff;color:var(--ink)
 #timer i{display:block;height:100%;background:var(--sun)}
 .sheet{position:fixed;inset:0;display:flex;align-items:center;overflow:auto;background:linear-gradient(100deg,var(--blue) 0 46%,#0b3faee0 46% 52%,#0b3fae00 52%)}
 .sheet>div{width:min(46%,560px);padding:28px clamp(20px,4vw,56px);margin:auto 0;color:#fff}
-h1{font:italic 900 clamp(38px,5.6vw,76px)/.92 "Arial Black",Impact,sans-serif;margin:0 0 14px;color:var(--sun);text-shadow:0 5px 0 var(--ink)}
+h1{font:400 clamp(38px,5.6vw,76px)/.92 "Dela Gothic One",Impact,sans-serif;margin:0 0 14px;color:var(--sun);text-shadow:0 5px 0 var(--ink)}
+h1 img{display:block;width:min(100%,430px);margin:0 0 4px -14px}#draw h1 img{width:auto;height:clamp(84px,17vh,170px);margin:0 auto}
 .sheet p{margin:0 0 18px;max-width:42ch;font-weight:500}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .lv{background:#ffffff22;color:#fff;padding:10px 16px;min-height:44px}.lv[aria-pressed=true]{background:#fff;color:var(--ink)}
@@ -34,17 +37,18 @@ h1{font:italic 900 clamp(38px,5.6vw,76px)/.92 "Arial Black",Impact,sans-serif;ma
 .alt{background:none;color:#fff;text-decoration:underline;padding:12px 8px;min-height:44px}
 table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{padding:5px 10px 5px 0;text-align:left;border-bottom:1px solid #fff3;vertical-align:top}th{color:var(--sun)}
 @media(max-width:900px){.sheet{background:#0b3faeee}.sheet>div{width:100%}}
-@media(max-height:760px){#menu .lv{padding:6px 14px;min-height:38px}#menu .row{margin-bottom:10px}#menu .go{min-height:46px;padding:8px 24px}#menu td,#menu th{padding-block:2px;font-size:13px}.sheet>div{padding-block:14px}h1{font-size:44px}td,th{padding-block:3px;font-size:14px}.sheet p{margin-bottom:10px}}
+#menu td:nth-child(2):not(:last-child){white-space:nowrap}
+@media(max-height:760px){#menu h1 img{width:auto;height:128px;margin:0 0 0 -8px}#menu>div{padding-block:8px}#menu .lv{padding:6px 14px;min-height:38px}#menu .row{margin-bottom:10px}#menu .go{min-height:46px;padding:8px 24px}#menu td,#menu th{padding-block:2px;font-size:13px}.sheet>div{padding-block:14px}h1{font-size:44px}td,th{padding-block:3px;font-size:14px}.sheet p{margin-bottom:10px}}
 @media(prefers-reduced-motion:reduce){#msg.on{animation-timing-function:step-end}}
 #draw{background:linear-gradient(100deg,var(--blue) 0 49.7%,#fff 49.7% 50.3%,#a3121f 50.3%);flex-direction:column;justify-content:center;gap:clamp(6px,1.6vh,18px);padding:16px;text-align:center;color:#fff}
 #draw>div{width:auto;padding:0;margin:0;max-width:none}#draw h1{margin:auto 0 0;font-size:clamp(34px,5vw,68px)}#draw p{margin:0;max-width:none}
 #webs{display:flex;justify-content:center;gap:clamp(8px,6vw,110px);width:100%}
-.side{width:min(44vw,72vh,520px);text-align:center}.side h2{font:italic 900 clamp(24px,3vw,40px)/1 "Arial Black",Impact,sans-serif;margin:0;text-shadow:0 3px 0 var(--ink)}
+.side{width:min(44vw,72vh,520px);text-align:center}.side h2{font:400 clamp(24px,3vw,40px)/1 "Dela Gothic One",Impact,sans-serif;margin:0;text-shadow:0 3px 0 var(--ink)}
 .side svg{width:100%;display:block;overflow:visible}
 .side .bg{fill:#0a1b3dcc;stroke:#fff;stroke-width:4;stroke-linejoin:round}.side .ring{fill:none;stroke:#ffffff40;stroke-width:1.5}
 .side .shape polygon{fill:var(--team);fill-opacity:.82;stroke:#fff;stroke-width:4;stroke-linejoin:round}.side .shape circle{fill:#fff;stroke:var(--ink);stroke-width:2.5}
-.side text{fill:#fff;paint-order:stroke;stroke:var(--ink);stroke-width:4px;stroke-linejoin:round}.side .v{font:900 27px "Arial Black",Impact,sans-serif;fill:var(--sun);font-variant-numeric:tabular-nums}.side .k{font:700 15px "Trebuchet MS","Segoe UI",system-ui,sans-serif}
-.side p{font-weight:700;padding-top:8px!important}.side .k{letter-spacing:0}.side h2{margin-bottom:4px}
+.side text{fill:#fff;paint-order:stroke;stroke:var(--ink);stroke-width:4px;stroke-linejoin:round}.side .v{font:400 27px "Dela Gothic One",Impact,sans-serif;fill:var(--sun);font-variant-numeric:tabular-nums}.side .k{font:700 15px Rubik,"Segoe UI",system-ui,sans-serif}
+.side p{font-weight:700;padding-top:8px!important}.side .k{letter-spacing:0}.side h2{margin-bottom:14px}
 .side.land svg{animation:land .32s cubic-bezier(.2,1.8,.5,1)}@keyframes land{0%{transform:scale(1.16)}100%{transform:none}}
 #draw .row{justify-content:center;margin:0 0 auto;align-items:center}.dice{background:#fff;color:var(--ink);font-size:21px;font-weight:900;padding:12px 24px;min-height:54px;box-shadow:0 5px 0 var(--ink)}.dice:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}.dice:disabled{opacity:.5;cursor:default}
 .tune{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:6px}.tune span{display:flex;align-items:center;gap:4px;font-size:14px}.tune b{min-width:66px;text-align:right;font-weight:700}
@@ -69,7 +73,7 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 <div id="timer" hidden><i></i></div>
 <div id="hint" hidden></div>
 <div class="sheet" id="menu"><div>
-  <h1 id="ttl">Coppa del Caso</h1>
+  <h1 id="ttl"></h1>
   <p id="sub">Le squadre le decidono i dadi. Attacchi sempre verso destra.</p>
   <div class="row" id="lv"></div>
   <div class="row"><button class="go" id="go">Gioca</button><button class="alt" id="watch">Guarda CPU contro CPU</button></div>
@@ -83,11 +87,11 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
     <tr><td>Tiro, tieni vicino all'area per mirare / scivolata</td><td>K</td><td>B</td></tr>
     <tr><td>Scatto: pochi passi, direzione bloccata. Due di fila lasciano senza fiato</td><td>L</td><td>RT</td></tr>
     <tr><td>Effetto mentre miri</td><td>J e L</td><td>LB e RB</td></tr>
-    <tr><td colspan="2">In corsa: avanti = tacco sopra la testa, di lato = sterzata, indietro = suola. Da fermo = doppio passo.</td><td>Pausa: Esc / Start<br>Cambia squadre: O / Select<br>Audio: M. Telecronaca: N</td></tr>
+    <tr><td colspan="3">In corsa: avanti = tacco sopra la testa, di lato = sterzata, indietro = suola. Da fermo = doppio passo.<br>Pausa: Esc / Start. Cambia squadre: O / Select. Audio: M. Telecronaca: N</td></tr>
   </table>
 </div></div>
 <div class="sheet" id="draw" hidden>
-  <h1 id="dt">Coppa del Caso</h1>
+  <h1 id="dt"></h1>
   <div id="webs"><div class="side" id="w0"></div><div class="side" id="w1"></div></div>
   <div id="pick" hidden></div>
   <div class="row"><button class="dice" id="roll"></button><button class="go" id="kick"></button></div>
