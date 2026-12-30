@@ -30,9 +30,11 @@ export const PLAYER = {
 
 /** The burst: a few strides in a locked direction, then the body has to be brought back under control. */
 export const DASH = {
-  time: 0.42, // direction locked
-  recover: 0.72, // until here the legs answer slowly
-  every: 0.95, // seconds between two bursts
+  time: 0.4, // direction locked, times the player's `burst`
+  recover: 0.3, // afterwards the legs answer slowly for this long
+  tired: 4.5, // short of breath after one dash, divided by the player's `wind`
+  spent: 2.8, // bent double after a second dash while still short of breath
+  slow: 0.55, // running pace while bent double
   speed: 10.4,
   ball: 12.1, // the ball is knocked on ahead at this pace
 };

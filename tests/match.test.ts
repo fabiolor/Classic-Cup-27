@@ -82,6 +82,24 @@ describe('the burst', () => {
     steps(m, 1.6, { mx: 1, sprint: true });
     expect(p.act.kind).not.toBe('dash');
   });
+  it('allows a second one straight away, then leaves him bent double and slow for a while', () => {
+    const { m, p } = burst(); m.owner = -1; m.ball.p = { x: -20, y: 0.13, z: 20 }; m.ball.v = { x: 0, y: 0, z: 0 };
+    const at = p.id; const go = (s: number, i: object) => steps(m, s, i, () => { m.active[0] = at; m.owner = -1; m.receiver = -1; m.ball.p = { x: -20, y: 0.13, z: 20 }; });
+    const x0 = p.x;
+    go(0.02, { mx: 1, sprint: true }); go(0.5, { mx: 1 });
+    expect(p.tired).toBeGreaterThan(3); expect(p.spent).toBeLessThanOrEqual(0);
+    go(0.02, { mx: 1, sprint: true }); expect(p.act.kind).toBe('dash');
+    go(1, { mx: 1 });
+    expect(p.x - x0).toBeGreaterThan(8); expect(m.gasping(p)).toBe(true);
+    expect(Math.hypot(p.vx, p.vz)).toBeLessThan(4.6);
+    go(0.02, { mx: 1, sprint: true }); expect(p.act.kind).not.toBe('dash');
+    go(2.4, { mx: 1 });
+    expect(m.gasping(p)).toBe(false); expect(Math.hypot(p.vx, p.vz)).toBeGreaterThan(6.5);
+  });
+  it('lasts longer for a player with more burst', () => {
+    const len = (k: number) => { const { m, p } = burst(); p.attr.burst = k; steps(m, 0.02, { mx: 1, sprint: true }); return p.act.contact; };
+    expect(len(1.2)).toBeGreaterThan(len(0.9));
+  });
   it('knocks the ball ahead and catches up with it', () => {
     const { m, p } = burst(); let max = 0;
     steps(m, 1.1, { mx: 1, sprint: true }, () => { max = Math.max(max, dist(p, m.ball.p)); });

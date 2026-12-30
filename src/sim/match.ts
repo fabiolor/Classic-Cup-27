@@ -48,6 +48,7 @@ export class Match {
   scorer = -1;
 
   private next: { kind: PieceKind; team: 0 | 1; x: number; z: number } | null = null;
+  private again = [0, 0]; // a dash asked for a moment too early
   private prev: [Input, Input] = [noInput(), noInput()];
   private hold: [number, number] = [-1, -1];
   private passHold: [number, number] = [-1, -1];
@@ -63,7 +64,7 @@ export class Match {
     for (let i = 0; i < TEAM * 2; i++) {
       this.players.push({
         id: i, team: i < TEAM ? 0 : 1, gk: i % TEAM === 0, num: SHIRTS[i % TEAM], attr: { ...SQUAD[i % TEAM] },
-        x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, facing: 0, run: 0,
+        x: 0, z: 0, y: 0, vy: 0, vx: 0, vz: 0, facing: 0, run: 0, trot: false, pace: 0, mark: -1, tired: 0, spent: 0,
         act: { kind: 'none', t: 0, dur: 0, contact: 0, x: 0, y: 0, z: 0 }, kick: null,
         noTouch: 0, touchCd: 0, skillCd: 0, dashCd: 0, loose: false, fooled: 0, touchT: 9,
         tx: 0, tz: 0, think: 0, wx: 0, wz: 0,
@@ -78,9 +79,14 @@ export class Match {
   team(t: 0 | 1) { return this.players.slice(t * TEAM, (t + 1) * TEAM); }
   mates(p: Player) { return this.players.filter((q) => q.team === p.team && q !== p && !q.gk); }
   foes(p: Player) { return this.players.filter((q) => q.team !== p.team); }
+  /** Who is on each job, so that near ties do not swap it back and forth every tick. */
+  jobs = { chase: [-1, -1], cover: [-1, -1], ours: [false, false] };
   isHuman(p: Player) { return this.human[p.team] && this.active[p.team] === p.id; }
   goalDist(p: { x: number; z: number }, team: 0 | 1) { return hyp(PITCH.hx * dirOf(team) - p.x, p.z); }
   busy(p: Player) { return p.act.kind !== 'none' && (LOCKED.includes(p.act.kind) || p.kick !== null || p.act.t < p.act.dur * 0.6); }
+
+  /** Out of breath: two dashes in a row have to be paid for. */
+  gasping(p: Player) { return p.spent > 0 && p.act.kind !== 'dash' && !p.loose; }
 
   setAct(p: Player, kind: ActKind, dur: number, contact = 0, x = 0, y = 0, z = 0) { p.act = { kind, t: 0, dur, contact, x, y, z }; }
 
@@ -105,6 +111,7 @@ export class Match {
       this.buf[t].t -= dt;
       if (this.buf[t].t <= 0) this.buf[t].kind = '';
     }
+    for (const p of this.players) if (this.gasping(p)) { p.wx *= DASH.slow; p.wz *= DASH.slow; }
     this.movePlayers(dt);
     this.runActs(dt);
     this.moveBall(dt);
@@ -189,6 +196,9 @@ export class Match {
     let mx = inp.mx, mz = inp.mz;
     if (m < 0.2) { m = mx = mz = 0; } else if (m > 1) { mx /= m; mz /= m; m = 1; }
 
+    if (press('sprint')) this.again[t] = 0.3; else this.again[t] -= dt;
+    const dash = this.again[t] > 0;
+
     // Tackle and pass share a key: mashing it to win the ball must not give it straight back.
     const mashing = this.owner === p.id && (this.tick - this.poked[t]) * DT < 0.3;
     if (press('pass') && !mashing) this.passHold[t] = 0;
@@ -207,7 +217,7 @@ export class Match {
       if (myPiece) { if (m) p.facing = turnTo(p.facing, Math.atan2(mz, mx), 7 * dt); } else {
         const sp = PLAYER.sprint * 0.93; // the ball slows everybody down a little
         p.wx = mx * sp; p.wz = mz * sp;
-        if (press('sprint') && this.startDash(p, m ? mx : Math.cos(p.facing), m ? mz : Math.sin(p.facing))) return;
+        if (dash && this.startDash(p, m ? mx : Math.cos(p.facing), m ? mz : Math.sin(p.facing))) { this.again[t] = 0; return; }
         // A ball knocked ahead cannot be played until it is caught up with: remember the request.
         if (this.away(p)) {
           if (press('shoot')) this.buf[t] = { kind: 'shot', t: 0.9 };
@@ -268,10 +278,10 @@ export class Match {
       if (m) this.stepAcross(p, sp);
     }
 
-    if (press('sprint') && !this.piece && !this.busy(p)) {
+    if (dash && !this.piece) {
       // Onto a pass meant for him he bursts towards the ball, otherwise wherever he is pointed.
       const w = hyp(p.wx, p.wz), own = this.receiver === p.id && w > 0.5;
-      this.startDash(p, own ? p.wx / w : m ? mx : Math.cos(p.facing), own ? p.wz / w : m ? mz : Math.sin(p.facing));
+      if (this.startDash(p, own ? p.wx / w : m ? mx : Math.cos(p.facing), own ? p.wz / w : m ? mz : Math.sin(p.facing))) this.again[t] = 0;
     }
 
     if (!inp.pass) this.passHold[t] = -1;
@@ -428,15 +438,21 @@ export class Match {
   /** A burst of a few strides. With the ball it is a tiny pass to oneself, there for anyone to cut out. */
   startDash(p: Player, dx: number, dz: number): boolean {
     const own = this.owner === p.id, b = this.ball, l = hyp(dx, dz) || 1;
-    if (p.dashCd > 0 || p.fooled > 0 || this.busy(p) || (own && (dist(p, b.p) > 1.25 || b.p.y > 0.6))) return false;
+    const again = p.act.kind === 'dash' && p.act.t >= p.act.contact; // one dash straight into the next
+    if (p.dashCd > 0 || p.spent > 0 || p.fooled > 0 || (this.busy(p) && !again) || (own && (dist(p, b.p) > 1.25 || b.p.y > 0.6))) return false;
     dx /= l; dz /= l;
-    this.setAct(p, 'dash', DASH.recover, DASH.time, dx, 0, dz);
-    p.dashCd = DASH.every; p.facing = p.run = Math.atan2(dz, dx);
+    const time = DASH.time * p.attr.burst;
+    this.setAct(p, 'dash', time + DASH.recover, time, dx, 0, dz);
+    p.dashCd = time;
+    if (p.tired > 0) { p.spent = time + DASH.spent / p.attr.wind; p.tired = 0; this.emit('spent', { id: p.id, team: p.team }); }
+    else p.tired = time + DASH.tired / p.attr.wind;
+    this.emit('dash', { id: p.id, team: p.team });
+    p.facing = p.run = Math.atan2(dz, dx);
     if (own) {
       // Aim the touch so that the ball ends up on the line of the run, whichever side it was on.
       const ox = p.x - b.p.x, oz = p.z - b.p.z, side = clamp((ox * -dz + oz * dx) * 2.2, -2, 2), v = DASH.ball * p.attr.speed;
       b.v = v3(dx * v - dz * side, 0, dz * v + dx * side); b.w = v3();
-      p.touchT = 0; p.touchCd = DASH.time; this.lastTouch = p.team; p.loose = true;
+      p.touchT = 0; p.touchCd = time; this.lastTouch = p.team; p.loose = true;
       this.emit('touch', { power: 7 });
     }
     return true;
@@ -650,16 +666,21 @@ export class Match {
       const kicking = p.kick && p.kick.target ? Math.atan2(p.kick.target.z - p.z, p.kick.target.x - p.x)
         : p.kick ? Math.atan2(p.kick.dz, p.kick.dx) : null;
       const aiming = this.aim?.id === p.id;
-      let want = p.facing;
+      let want = p.facing, turn = PLAYER.turn;
+      // Waiting players watch the ball and shuffle; they turn their back on it only for a real run.
+      const idle = !own && this.receiver !== p.id && !this.isHuman(p) && !p.gk && a.kind === 'none';
+      p.pace = clamp(p.pace + (sp > 3.6 ? dt : -dt), 0, 0.45);
+      if (p.pace >= 0.45) p.trot = true; else if (p.pace <= 0) p.trot = false;
       if (kicking !== null) want = kicking;
       else if (aiming) want = dirOf(p.team) > 0 ? 0 : Math.PI;
       else if (p.gk && a.kind !== 'throw') want = own || this.piece?.taker === p.id ? p.facing : this.bearing(p, b.p);
+      else if (idle) { want = p.trot ? Math.atan2(p.vz, p.vx) : this.bearing(p, b.p); turn = 6; }
       else if (sp > 0.8 && a.kind !== 'dragback') want = Math.atan2(p.vz, p.vx);
       else if (a.kind === 'dragback') want = Math.atan2(a.z, a.x);
       else if (this.piece?.taker !== p.id) want = this.bearing(p, b.p);
-      if (!['slide', 'poke', 'stumble', 'dive'].includes(a.kind)) p.facing = turnTo(p.facing, want, PLAYER.turn * dt);
+      if (!['slide', 'poke', 'stumble', 'dive'].includes(a.kind)) p.facing = turnTo(p.facing, want, turn * dt);
       p.run = turnTo(p.run, p.facing, 5 * dt);
-      p.noTouch -= dt; p.touchCd -= dt; p.skillCd -= dt; p.dashCd -= dt; p.touchT += dt;
+      p.noTouch -= dt; p.touchCd -= dt; p.skillCd -= dt; p.dashCd -= dt; p.tired -= dt; p.spent -= dt; p.touchT += dt;
     }
     // Bodies push each other apart.
     const n = this.players.length;
@@ -1065,6 +1086,7 @@ export class Match {
     for (const p of this.players) { this.setAct(p, 'none', 0); p.kick = null; p.fooled = 0; p.noTouch = 0; p.think = 0; p.y = p.vy = 0; }
     const d = dirOf(team);
     const mine = this.team(team), opp = this.team((1 - team) as 0 | 1);
+    if (kind === 'kickoff') for (const p of this.players) p.tired = p.spent = 0;
     put(mine[0], -d * (PITCH.hx - 1.5), 0); put(opp[0], d * (PITCH.hx - (kind === 'penalty' ? 0.15 : 1.5)), 0);
     let taker = mine[3];
     const shape = (ps: Player[], attacking: boolean, own = false) => {

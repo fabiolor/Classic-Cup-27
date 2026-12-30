@@ -68,14 +68,17 @@ function say(text: string, long = false) {
   msgT = window.setTimeout(() => (m.className = ''), long ? 3400 : 1500);
 }
 
+let freeze = 0; // impact frame: the picture stands still for a blink when a big shot is struck
 const PIECES: Record<string, string> = { corner: 'Corner!', freekick: 'Punizione', penalty: 'Rigore!', goalkick: '', kickin: '', kickoff: '' };
 function events() {
   for (const e of match.events) {
     if (state === 'play') sound.play(e);
     if (e.kind === 'placed') view.cut();
-    if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); }
+    if (e.kind === 'shot') view.struck(e.power === 1);
+    if (e.kind === 'shot' && e.power === 1) { view.aimedShot(); freeze = 0.07; }
+    if (e.kind === 'save') view.bang(1.2);
     if (e.kind === 'goal') view.goal();
-    if (e.kind === 'post') view.hitPost();
+    if (e.kind === 'post') { view.hitPost(); view.bang(1.4); }
     if (state !== 'play') continue;
     if (e.kind === 'goal') say('GOL!', true);
     if (e.kind === 'post') say('Palo!');
@@ -117,10 +120,11 @@ function hud() {
   const pad = controls.usingPad, act = match.active[0];
   const k = (key: string, b: string, t: string) => `<span><kbd>${pad ? b : key}</kbd>${t}</span>`;
   const mine = match.owner === act || match.receiver === act || match.piece?.team === 0 || (match.owner < 0 && match.lastTouch === 0);
+  const me = match.players[act], breath = me && me.spent > 0 ? 'senza fiato' : me && me.tired > 0 ? 'scatto (ultimo)' : 'scatto';
   const near = act >= 0 && match.goalDist(match.players[act], 0) < AIM.range;
   const h = a ? k('WASD', 'Stick', 'mira') + k('J', 'LB', 'effetto a sinistra') + k('L', 'RB', 'effetto a destra') + k('K', 'B', 'rilascia per tirare')
-    : mine ? k('H', 'Y', 'dribbling') + k('J', 'A', 'passa, tieni per il cross') + k('K', 'B', near ? 'tira, tieni per mirare' : 'tira') + k('L', 'RT', 'scatto')
-    : k('H', 'Y', 'cambia') + k('J', 'A', 'contrasto') + k('K', 'B', 'scivolata') + k('L', 'RT', 'scatto');
+    : mine ? k('H', 'Y', 'dribbling') + k('J', 'A', 'passa, tieni per il cross') + k('K', 'B', near ? 'tira, tieni per mirare' : 'tira') + k('L', 'RT', breath)
+    : k('H', 'Y', 'cambia') + k('J', 'A', 'contrasto') + k('K', 'B', 'scivolata') + k('L', 'RT', breath);
   if (h !== shown) $('hint').innerHTML = shown = h;
 }
 
@@ -135,7 +139,8 @@ function frame(now: number) {
 function advance(dt: number, draw = true) {
   const input = controls.read(!!match.aim);
   if (state !== 'pause') {
-    acc += dt * match.timescale;
+    const hold = Math.min(freeze, dt); freeze -= hold;
+    acc += (dt - hold) * match.timescale;
     while (acc >= DT) {
       acc -= DT;
       view.snapshot();

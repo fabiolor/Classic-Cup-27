@@ -5,6 +5,7 @@ import { clamp, hyp, lerp, smooth, v3, wrap } from '../sim/math';
 import { Match, dirOf } from '../sim/match';
 import type { Aim } from '../sim/types';
 import { Figure, Kit, Squad, Style } from './figure';
+import { Effects } from './fx';
 import { ink, lineMaterial } from './toon';
 import { Stadium, ballMesh } from './stadium';
 
@@ -41,6 +42,8 @@ export class View {
   private linger = 0;
   private anchor = { x: 0, z: 0, d: 1 };
   private shake = 0;
+  private fx = new Effects();
+  private was: { act: string; next: number }[] = [];
   match!: Match;
   style: Style = 'toon';
   private ballLine: THREE.Mesh;
@@ -58,7 +61,7 @@ export class View {
     sun.shadow.mapSize.set(3072, 3072);
     Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 32, bottom: -32, near: 1, far: 100 });
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-    this.scene.add(sun, sun.target, this.stadium.group, this.ball);
+    this.scene.add(sun, sun.target, this.stadium.group, this.ball, this.fx.group);
 
     this.ballLine = new THREE.Mesh(new THREE.SphereGeometry(BALL.r, 20, 14), lineMaterial(0x222222, 1));
     this.ball.add(this.ballLine);
@@ -106,7 +109,7 @@ export class View {
     squad.build();
     this.scene.add(squad.group);
     for (const f of this.figs) this.scene.add(f.root);
-    this.prev = shoot(m);
+    this.prev = shoot(m); this.fx.clear(); this.was = m.players.map(() => ({ act: '', next: 0 }));
     this.focus = { x: 0, z: 0 }; this.swing = this.linger = 0;
   }
 
@@ -135,10 +138,14 @@ export class View {
     });
 
     this.squad!.flush();
+    this.effects(m, sdt, dt);
     const act = m.human[0] ? m.players[m.active[0]] : null;
     this.marker.visible = this.ring.visible = !!act && !m.aim && m.phase === 'play' && this.swing < 0.5;
     if (act) {
       const r = this.figs[act.id].root.position;
+      // The arrow doubles as a breath gauge: yellow fresh, orange after one dash, red when spent.
+      const c = act.spent > 0 ? (Math.sin(this.time * 14) > 0 ? 0xff2f3f : 0x7a1020) : act.tired > 0 ? 0xff8a1f : 0xffe14a;
+      (this.marker.material as THREE.MeshBasicMaterial).color.set(c); (this.ring.material as THREE.MeshBasicMaterial).color.set(c);
       this.marker.position.set(r.x, r.y + 2.25 + Math.sin(this.time * 6) * 0.06, r.z);
       this.ring.position.set(r.x, 0.03, r.z);
     }
@@ -158,6 +165,35 @@ export class View {
     this.sun.position.set(this.focus.x + 16, 34, this.focus.z * 0.5 + 20);
     this.stadium.update(this.time, dt);
     if (draw) this.renderer.render(this.scene, this.cam);
+  }
+
+  /** A shot has just left the boot. */
+  struck(aimed: boolean) { this.fx.strike(this.match.ball.p, aimed); if (aimed) this.shake = Math.max(this.shake, 0.35); }
+  bang(size: number) { const b = this.match.ball.p; this.fx.impact(b.x, b.y, b.z, size, 0xffffff); }
+
+  private effects(m: Match, dt: number, real: number) {
+    const head = new THREE.Vector3();
+    m.players.forEach((p, i) => {
+      const w = this.was[i], r = this.figs[i].root.position, a = p.act, dash = a.kind === 'dash' && a.t < a.contact;
+      if (a.kind === 'dash' && (w.act !== 'dash' || a.t < 0.03 && w.next < -0.05)) { this.fx.kickUp(r.x, r.z, a.x, a.z, 8, 1.3); w.next = 0; }
+      if (a.kind === 'slide' && a.t < 0.5 && dt > 0 && Math.random() < dt * 30) this.fx.kickUp(r.x, r.z, a.x, a.z, 1, 0.8);
+      w.act = a.kind; w.next -= dt;
+      if (w.next > 0 || dt <= 0) return;
+      if (dash) {
+        w.next = 0.028;
+        const back = 0.6 + Math.random() * 0.5, s = (Math.random() - 0.5) * 0.9;
+        this.fx.add('line', r.x - a.x * back - a.z * s, 0.25 + Math.random() * 1.5, r.z - a.z * back + a.x * s, { v: [-a.x * 1.5, 0, -a.z * 1.5], size: 0.045, len: 1.1 + Math.random() * 1.1, life: 0.2 });
+        if (Math.random() < 0.3) this.fx.kickUp(r.x, r.z, a.x, a.z, 1);
+      } else if (a.kind !== 'dash' && (p.tired > 0 || p.spent > 0)) {
+        const spent = p.spent > 0; w.next = spent ? 0.2 : 0.42;
+        this.figs[i].headAt(head);
+        const an = Math.random() * 6.28;
+        this.fx.add('drop', head.x + Math.cos(an) * 0.2, head.y + 0.16, head.z + Math.sin(an) * 0.2, { v: [Math.cos(an) * 1.3 + p.vx * 0.6, 1.9, Math.sin(an) * 1.3 + p.vz * 0.6], size: 0.15, len: 0.24, life: 0.45, g: 9, color: 0x9fdcff });
+        if (spent && Math.random() < 0.6) { const c = Math.cos(p.facing), s = Math.sin(p.facing); this.fx.add('breath', head.x + c * 0.32, head.y - 0.08, head.z + s * 0.32, { v: [c * 1.6 + p.vx * 0.5, 0.35, s * 1.6 + p.vz * 0.5], size: 0.22, life: 0.5 }); }
+      }
+    });
+    const v = m.ball.v;
+    this.fx.update(dt, real, this.cam, this.ball.position, hyp(v.x, v.y, v.z), m.owner < 0 && !!m.shot);
   }
 
   private drawAim(m: Match, aim: Aim | null) {

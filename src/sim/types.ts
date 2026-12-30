@@ -21,6 +21,11 @@ export interface Player {
   id: number; team: 0 | 1; gk: boolean; num: number; attr: Attrs;
   x: number; z: number; y: number; vy: number; vx: number; vz: number;
   facing: number; // where the body points
+  tired: number; // seconds of short breath left after one dash: a second one is allowed, at a price
+  spent: number; // seconds left bent double after two dashes in a row: slow, no dashing
+  mark: number; // opponent being marked, -1 if none
+  pace: number; // seconds of steady running, so that a couple of steps do not turn the body
+  trot: boolean; // off the ball: running somewhere (true) or watching play (false)
   run: number; // lagged running direction, reference for skill moves
   act: Act;
   kick: Kick | null; // struck when the act reaches its contact time
@@ -40,7 +45,7 @@ export type PieceKind = 'kickoff' | 'kickin' | 'corner' | 'goalkick' | 'freekick
 export interface Piece { kind: PieceKind; team: 0 | 1; taker: number; x: number; z: number; t: number }
 
 export type EventKind =
-  | 'kick' | 'touch' | 'bounce' | 'post' | 'save' | 'catch' | 'goal' | 'whistle' | 'skill' | 'tackle' | 'foul' | 'out' | 'placed' | 'half' | 'end' | 'fooled' | 'shot' | 'head';
+  | 'kick' | 'touch' | 'bounce' | 'post' | 'save' | 'catch' | 'goal' | 'whistle' | 'skill' | 'tackle' | 'foul' | 'out' | 'placed' | 'half' | 'end' | 'fooled' | 'shot' | 'head' | 'dash' | 'spent';
 export interface GameEvent { kind: EventKind; team?: 0 | 1; id?: number; power?: number; text?: string }
 
 export interface Stats { shots: number; onTarget: number; goals: number; passes: number; passesOk: number; skills: number; steals: number; possession: number; headers: number; fouls: number; crosses: number; volleys: number }

@@ -21,7 +21,7 @@ npm run build      # un solo file: dist/index.html
 | Dribbling, in difesa cambio giocatore | H | Y |
 | Passaggio; tenuto premuto: cross, lancio, pallonetto. In difesa contrasto | J | A (cross anche X) |
 | Tiro; tenuto premuto entro 25 m: mira. In difesa scivolata | K | B |
-| Scatto: un tocco, pochi passi in direzione bloccata; con la palla la allunga davanti a sé | L | RT |
+| Scatto: un tocco, pochi passi in direzione bloccata; con la palla la allunga davanti a sé. Dopo uno scatto il fiato è corto: un secondo si può fare subito, ma poi il giocatore resta piegato e lento per quasi 3 secondi | L | RT |
 | Effetto durante la mira | J e L | LB e RB |
 | Pausa / audio | Esc / M | Start / - |
 

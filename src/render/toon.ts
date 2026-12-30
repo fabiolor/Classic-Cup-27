@@ -158,7 +158,7 @@ export const SKINS = [0xffd9b8, 0xf6c39a, 0xc98a5c, 0x8f5a3a];
 
 // ---------------------------------------------------------------- faces
 
-export const MOODS = ['calm', 'fierce', 'shout', 'blink', 'happy', 'pain'] as const;
+export const MOODS = ['calm', 'fierce', 'shout', 'blink', 'happy', 'pain', 'pant'] as const;
 export type Mood = typeof MOODS[number];
 const IRIS = ['#6b3d1a', '#1f6fd0', '#2c8f4e', '#b5442a'];
 const CELL = 256;
@@ -175,7 +175,7 @@ function faceAtlas() {
     x.translate(col * CELL + CELL / 2, row * CELL + CELL / 2 - 10); x.scale(1.24, 1.24);
     for (const s of [-1, 1]) {
       x.save(); x.scale(s, 1); x.translate(49, 4);
-      const w = 27, h = [33, 27, 30, 25][row] * (mood === 'fierce' ? 0.8 : mood === 'shout' ? 1.05 : 1), slant = [0, -7, 3, -10][row];
+      const w = 27, h = [33, 27, 30, 25][row] * (mood === 'fierce' ? 0.8 : mood === 'pant' ? 0.72 : mood === 'shout' ? 1.05 : 1), slant = [0, -7, 3, -10][row];
       x.strokeStyle = INK; x.fillStyle = INK;
       if (mood === 'blink' || mood === 'happy' || mood === 'pain') {
         x.lineWidth = 9; x.beginPath();
@@ -197,7 +197,7 @@ function faceAtlas() {
         x.lineWidth = 9; x.beginPath(); x.moveTo(-w + 1, -h * 0.35); x.quadraticCurveTo(0, -h * 1.15, w + 6, -h * 0.45 + slant); x.stroke();
         x.lineWidth = 4; x.beginPath(); x.moveTo(-w * 0.35, h * 0.93); x.lineTo(w * 0.5, h * 0.86); x.stroke();
       }
-      const angry = mood === 'fierce' || mood === 'shout' ? 1 : mood === 'pain' ? -0.7 : 0.25;
+      const angry = mood === 'fierce' || mood === 'shout' ? 1 : mood === 'pain' || mood === 'pant' ? -0.7 : 0.25;
       x.lineWidth = 10; x.beginPath(); x.moveTo(-w - 2, -h - 12 + angry * 13); x.lineTo(w + 4, -h - 16 - angry * 7); x.stroke();
       x.restore();
     }
@@ -209,6 +209,14 @@ function faceAtlas() {
       x.fillStyle = '#7b1f26'; x.fill(); x.stroke();
       x.fillStyle = '#fff'; x.fillRect(-19, 67, 38, 7);
     } else if (mood === 'fierce') { x.moveTo(-15, 76); x.lineTo(16, 72); x.stroke(); }
+    else if (mood === 'pant') {
+      x.beginPath(); x.ellipse(0, 78, 15, 17, 0, 0, 7); x.fillStyle = '#7b1f26'; x.fill(); x.stroke();
+      x.fillStyle = '#e8737a'; x.beginPath(); x.ellipse(0, 88, 9, 6, 0, 0, 7); x.fill();
+      // Sweat on the cheek and flushed skin.
+      x.fillStyle = 'rgba(225,70,70,.32)'; for (const s of [-1, 1]) { x.beginPath(); x.ellipse(s * 58, 52, 17, 9, 0, 0, 7); x.fill(); }
+      x.fillStyle = '#bfe9ff'; x.lineWidth = 3.5;
+      for (const [dx, dy, r] of [[-78, 26, 9], [74, 58, 8]]) { x.beginPath(); x.moveTo(dx, dy - r * 2); x.quadraticCurveTo(dx + r * 1.5, dy + r, dx, dy + r); x.quadraticCurveTo(dx - r * 1.5, dy + r, dx, dy - r * 2); x.fill(); x.stroke(); }
+    }
     else if (mood === 'pain') { x.moveTo(-18, 78); x.lineTo(-7, 71); x.lineTo(5, 79); x.lineTo(17, 71); x.stroke(); }
     else { x.moveTo(-12, 72); x.quadraticCurveTo(0, 78, 14, 71); x.stroke(); }
     x.restore();

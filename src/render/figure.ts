@@ -187,10 +187,13 @@ export class Figure {
     }
   }
 
+  /** World position of the head, for sweat and breath. */
+  headAt(v: THREE.Vector3) { return this.m.head.getWorldPosition(v); }
+
   private express(p: Player, aiming: boolean, near: boolean, time: number) {
     const k = p.act.kind;
     this.mood = k === 'shot' || k === 'volley' || k === 'dive' || k === 'header' ? 'shout'
-      : k === 'stumble' ? 'pain' : k === 'celebrate' ? 'happy'
+      : k === 'stumble' ? 'pain' : k === 'none' && (p.spent > 0 || (p.tired > 0 && !near)) ? 'pant' : k === 'celebrate' ? 'happy'
       : aiming || near || k === 'slide' || k === 'poke' || k === 'dash' ? 'fierce'
       : (time * 0.31 + p.id * 0.37) % 1 < 0.035 ? 'blink' : 'calm';
   }
@@ -216,7 +219,14 @@ export class Figure {
 
   /** `t` is the act time interpolated between simulation ticks. */
   pose(p: Player, x: number, y: number, z: number, facing: number, ball: { x: number; y: number; z: number }, t: number, dt: number, holding: boolean, aiming: boolean) {
-    this.root.position.set(x, y, z);
+    // Goal celebration: real hops, with a crouch between one and the next. Out of the held poses,
+    // because the height has to follow every frame.
+    let air = 0, crouch = 0;
+    if (p.act.kind === 'celebrate') {
+      const every = 0.95 + (p.id % 4) * 0.07, u = ((t + p.id * 0.23) % every) / every, up = 0.64;
+      if (u < up) { const v = u / up; air = 4 * v * (1 - v) * 0.42; } else crouch = Math.sin(((u - up) / (1 - up)) * Math.PI);
+    }
+    this.root.position.set(x, y + air, z);
     this.root.rotation.y = -facing;
     if (this.toon) {
       // The body glides every frame, but the drawing changes only now and then, and always on the
@@ -253,6 +263,27 @@ export class Figure {
       return V(chest.x + sw + 0.08, chest.y - 0.44 + amp * 0.17 + Math.max(0, sw) * 0.35, (i ? 1 : -1) * (0.33 - amp * 0.04));
     });
     let headTilt = 0;
+    // Short of breath: the chest heaves. Spent: bent double, hands on the knees when standing.
+    const blown = p.spent > 0 && (k === 'none' || k === 'cut') && !p.loose ? smooth(p.spent / 0.35) : 0;
+    const breath = Math.sin(this.clock * (blown ? 11 : 9));
+    if (p.tired > 0 && k === 'none') { chest.y += breath * 0.022; chest.x += 0.05; }
+    if (blown) {
+      const still = 1 - clamp(speed / 2.2, 0, 1);
+      hip.x -= 0.16 * blown; hip.y -= (0.1 + 0.05 * still) * blown;
+      chest.lerp(V(hip.x + 0.44, hip.y + 0.2 + breath * 0.035, chest.z * 0.5), blown);
+      headTilt = (0.15 - breath * 0.08) * blown;
+      for (const i of [0, 1]) {
+        const sg = i ? 1 : -1, sway = Math.cos(ph + i * Math.PI) * 0.12;
+        feet[i].z = lerp(feet[i].z, sg * 0.2, blown * still);
+        hands[i].lerp(V(lerp(chest.x + sway, 0.2, still), lerp(chest.y - 0.5, 0.52, still), sg * 0.22), blown);
+      }
+    }
+    if (k === 'dash') {
+      // Launch: low and stretched forward, arms swept back.
+      const w = t < a.contact ? 1 : 1 - smooth((t - a.contact) / 0.2);
+      chest.x += 0.3 * w; chest.y -= 0.1 * w; hip.y -= 0.05 * w;
+      for (const i of [0, 1]) hands[i].lerp(V(chest.x - 0.52, chest.y - 0.16, (i ? 1 : -1) * 0.36), 0.75 * w);
+    }
     const pole = V(1, 0.1, 0);
 
     // Close control: the nearer foot goes to the ball on each touch.
@@ -345,9 +376,14 @@ export class Figure {
       chest.x += lerp(-0.16, 0.24, smooth(u * 2.4)) * w; headTilt = 0.4 * w;
       feet[0].lerp(V(-0.28, 0.3, -0.1), w * 0.8); feet[1].lerp(V(-0.16, 0.2, 0.1), w * 0.8); armsOut(w);
     } else if (k === 'celebrate') {
-      const j = Math.abs(Math.sin(t * 7 + p.id));
-      this.root.position.y += j * 0.28;
-      hands[0].set(0.05, 1.95, -0.32); hands[1].set(0.05, 1.95, 0.32); headTilt = -0.25;
+      const j = air / 0.42;
+      hip.y -= 0.16 * crouch; chest.y -= 0.18 * crouch; chest.x += 0.1 * crouch;
+      for (const i of [0, 1]) {
+        const sg = i ? 1 : -1;
+        hands[i].set(0.12, lerp(1.35, 1.95, j) - 0.15 * crouch, sg * lerp(0.5, 0.34, j));
+        feet[i].set(-0.22 * j * (i ? 1 : 0.4), 0.08 + 0.16 * j * (i ? 1 : 0.3), sg * 0.13);
+      }
+      headTilt = -0.25 * j;
     } else if (k === 'throw') {
       const u = clamp(t / a.dur, 0, 1);
       hands[1].set(lerp(-0.35, 0.7, smooth(u * 1.6)), lerp(1.75, 1.2, u), 0.25); feet[0].lerp(V(0.35, 0.08, -0.12), 0.8);

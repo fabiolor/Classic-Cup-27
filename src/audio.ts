@@ -52,6 +52,8 @@ export class Sound {
       case 'post': this.tone(880, 860, 0.7, 0.35, 'triangle'); this.tone(2210, 2190, 0.4, 0.12); this.burst(700, 1.3, 0.35, 0.12); break;
       case 'save': case 'catch': this.tone(220, 90, 0.1, 0.35); if (e.kind === 'save') this.burst(620, 1.4, 0.4, 0.1); break;
       case 'tackle': this.burst(420, 0.16, 0.3); this.tone(130, 60, 0.1, 0.3); break;
+      case 'dash': this.burst(1100, 0.22, 0.16, 0.03); break;
+      case 'spent': for (const d of [600, 1150, 1700]) setTimeout(() => this.burst(1500, 0.28, 0.07, 0.12), d); break;
       case 'fooled': this.burst(900, 0.8, 0.22, 0.15); break;
       case 'goal': this.burst(560, 4.2, 1.3, 0.15); this.burst(1150, 3.4, 0.6, 0.25); break;
       case 'whistle': if (p >= 2) { this.whistle(0.3); this.whistle(0.3, 420); this.whistle(0.8, 840); } else this.whistle(0.4 * Math.max(0.6, p)); break;

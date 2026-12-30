@@ -1,6 +1,6 @@
 import { AREA, DIVE_SPEED, DT, GOAL, PITCH, PLAYER, TEAM } from './constants';
 import { cloneBall, stepBall } from './ball';
-import { clamp, dist, hyp, segDist, v3, wrap } from './math';
+import { clamp, dist, hyp, lerp, segDist, v3, wrap } from './math';
 import type { Player } from './types';
 import { Match, dirOf } from './match';
 import { laneClear, runDir } from './passing';
@@ -76,8 +76,9 @@ export function runAI(m: Match, dt: number) {
 
     // Loose ball: the quickest player goes, the rest keep their shape.
     let first: Player | null = null, bt = 1e9, foe = 1e9;
-    for (const p of field) { const i = m.intercept(p).t + (m.receiver === p.id ? -0.6 : 0); if (i < bt) { bt = i; first = p; } }
+    for (const p of field) { const i = m.intercept(p).t + (m.receiver === p.id ? -0.6 : 0) - (m.jobs.chase[t] === p.id ? 0.12 : 0); if (i < bt) { bt = i; first = p; } }
     for (const p of m.players) if (p.team !== t) foe = Math.min(foe, m.intercept(p).t);
+    m.jobs.chase[t] = first ? first.id : -1;
     const target = m.receiver >= 0 ? m.players[m.receiver] : null;
     if (target?.team === t && m.meeting) first = target; // the run was agreed with the passer
     if (first && first === target && free.includes(first)) m.receive(first);
@@ -86,7 +87,8 @@ export function runAI(m: Match, dt: number) {
       goTo(first, i.x, i.z, PLAYER.sprint, 0.4);
     }
     const rest = free.filter((p) => p !== first);
-    if (m.lastTouch === t || bt < foe) support(m, rest, m.ball.p);
+    m.jobs.ours[t] = m.lastTouch === t || bt < foe + (m.jobs.ours[t] ? 0.15 : -0.05);
+    if (m.jobs.ours[t]) support(m, rest, m.ball.p);
     else defend(m, t, rest, null, false);
   }
 }
@@ -165,7 +167,7 @@ function carrier(m: Match, p: Player) {
   const room = nearestFoe(m, { x: p.x + p.tx * 4, z: p.z + p.tz * 4 }, p.team);
   const sp = room > 4 ? PLAYER.sprint * 0.93 : PLAYER.jog;
   // Open grass ahead: knock it on and run.
-  if (p.dashCd <= 0 && room > 5 && m.rand() < DT * 1.2 && m.margin(p, p.tx, p.tz) > 0.25) m.startDash(p, p.tx, p.tz);
+  if (p.dashCd <= 0 && room > 5 && m.rand() < DT * (p.tired > 0 ? 0.12 : 1.2) && m.margin(p, p.tx, p.tz) > 0.25) m.startDash(p, p.tx, p.tz);
   p.wx = p.tx * sp; p.wz = p.tz * sp;
 }
 
@@ -227,9 +229,11 @@ function support(m: Match, ps: Player[], from: { x: number; z: number }) {
     const far = hyp(p.tx - p.x, p.tz - p.z);
     goTo(p, p.tx, p.tz, far > 9 ? PLAYER.sprint * 0.95 : far > 4 ? PLAYER.jog * 1.1 : PLAYER.jog * 0.75, 1.5);
     // Nobody ahead of the ball stands and watches: once in position, keep edging towards the zone.
-    if (far < 2 && p.id % TEAM > 4 && (p.x - from.x) * d > -6 && p.x * d < Math.min(line - 0.5, PITCH.hx - 7)) {
+    if (far < 2.6 && p.id % TEAM > 4 && (p.x - from.x) * d > -6 && p.x * d < Math.min(line - 0.5, PITCH.hx - 7)) {
       const u = runDir(p);
-      p.wx = u.x * 3; p.wz = u.z * 3;
+      // Fade between the two wishes, or he would dither where one takes over from the other.
+      const k = clamp((2.6 - far) / 1.2, 0, 1);
+      p.wx = lerp(p.wx, u.x * 3, k); p.wz = lerp(p.wz, u.z * 3, k);
     }
   }
 }
@@ -249,22 +253,30 @@ function defend(m: Match, t: 0 | 1, ps: Player[], own: Player | null, canTackle:
     const p = pull(reach);
     if (p) press(m, p, own, g);
   }
-  const cover = pull((q) => hyp(q.x - (b.x + (g.x - b.x) * 0.2), q.z - (b.z + (g.z - b.z) * 0.2)));
+  const cover = pull((q) => hyp(q.x - (b.x + (g.x - b.x) * 0.2), q.z - (b.z + (g.z - b.z) * 0.2)) - (m.jobs.cover[t] === q.id ? 2 : 0));
+  m.jobs.cover[t] = cover ? cover.id : -1;
   if (cover) {
     const k = clamp(5 / L, 0.12, 0.5);
     goTo(cover, b.x + (g.x - b.x) * k, b.z + (g.z - b.z) * k, PLAYER.sprint * 0.88, 1.2);
   }
   const threats = m.players.filter((q) => q.team !== t && !q.gk && q !== own);
   const taken = new Set<number>();
+  // Whoever is already on a man stays with him while it makes sense; only then are the others shared out.
+  const post = (p: Player) => home(t, p.id % TEAM, b.x, b.z, false);
+  for (const p of pool) {
+    const q = p.mark >= 0 ? m.players[p.mark] : null, h = post(p);
+    if (q && q !== own && !taken.has(q.id) && hyp(q.x - h.x, q.z - h.z) < 11) taken.add(q.id); else p.mark = -1;
+  }
   for (const p of pool.sort((a, c) => dist(a, g) - dist(c, g))) {
     // Zonal, tightening onto whoever is in the zone, more so near goal.
-    const h = home(t, p.id % TEAM, b.x, b.z, false);
-    let best: Player | null = null, bd = 9;
-    for (const q of threats) {
+    const h = post(p);
+    let best: Player | null = p.mark >= 0 ? m.players[p.mark] : null, bd = 9;
+    if (!best) for (const q of threats) {
       if (taken.has(q.id)) continue;
       const D = hyp(q.x - h.x, q.z - h.z);
       if (D < bd) { bd = D; best = q; }
     }
+    p.mark = best ? best.id : -1;
     if (best) {
       taken.add(best.id);
       const l = dist(best, g) || 1, danger = clamp((30 - l) / 20, 0.3, 0.85);
@@ -297,7 +309,7 @@ function press(m: Match, p: Player, own: Player, g: { x: number; z: number }) {
     }
   }
   // Beaten and trailing: burst to get back.
-  if (!goalSide && D > 2 && D < 7 && p.dashCd <= 0 && m.rand() < DT * 1.5) m.startDash(p, p.tx - p.x, p.tz - p.z);
+  if (!goalSide && D > 2 && D < 7 && p.dashCd <= 0 && m.rand() < DT * (p.tired > 0 ? 0.3 : 1.5)) m.startDash(p, p.tx - p.x, p.tz - p.z);
   goTo(p, p.tx, p.tz, PLAYER.sprint * (m.human[own.team] ? 0.9 + 0.1 * Math.min(m.level.press, 1) : 0.9), 0.5);
 }
 
