@@ -183,12 +183,13 @@ const NOISES: [string, [string, string][]][] = [
 function board() {
   sound.start(); state = 'board'; $('menu').hidden = true; $('board').hidden = false;
   const row = (t: string, b: string) => `<h2>${t}</h2><div class="row">${b}</div>`;
-  $('bbody').innerHTML = row('Telecronaca', VOICES.map(([t], i) => `<button class="lv" data-v="${i}">${t}</button>`).join('')) + NOISES.map(([t, l]) => row(t, l.map(([n, k]) => `<button class="lv" data-s="${k}">${n}</button>`).join(''))).join('');
+  $('bbody').innerHTML = row('Telecronaca', `<button class="lv" data-p aria-pressed="true">${sound.plain ? 'Voce: solo vocali' : 'Voce: parole intere'}</button>` + VOICES.map(([t], i) => `<button class="lv" data-v="${i}">${t}</button>`).join('')) + NOISES.map(([t, l]) => row(t, l.map(([n, k]) => `<button class="lv" data-s="${k}">${n}</button>`).join(''))).join('');
   $('bback').focus();
 }
 $('sounds').onclick = board;
 $('bbody').onclick = (e) => {
   const d = (e.target as HTMLElement).dataset;
+  if (d.p !== undefined) { sound.plain = !sound.plain; (e.target as HTMLElement).textContent = sound.plain ? 'Voce: solo vocali' : 'Voce: parole intere'; switches(); sound.say(sound.commentary.line('pass', 0.3)); }
   if (d.s) sound.try(d.s);
   if (d.v) { const [, mood, heat] = VOICES[+d.v]; sound.say(sound.commentary.line(mood, heat)); }
 };
@@ -197,9 +198,9 @@ $('bback').onclick = () => { sound.stopSample(); state = 'menu'; $('board').hidd
 const EARS = 'coppa-del-caso-audio';
 function switches() {
   for (const [id, t, off] of [['all', 'Audio', sound.muted], ['talk', 'Telecronaca', sound.mute]] as [string, string, boolean][]) { $(id).textContent = `${t}: ${off ? 'no' : 'sì'}`; $(id).setAttribute('aria-pressed', String(!off)); }
-  try { localStorage.setItem(EARS, JSON.stringify([sound.muted, sound.mute])); } catch { /* not remembered */ }
+  try { localStorage.setItem(EARS, JSON.stringify([sound.muted, sound.mute, sound.plain])); } catch { /* not remembered */ }
 }
-try { const v = JSON.parse(localStorage.getItem(EARS) ?? '[]'); sound.muted = v[0] === true; sound.mute = v[1] === true; } catch { /* both on */ }
+try { const v = JSON.parse(localStorage.getItem(EARS) ?? '[]'); sound.muted = v[0] === true; sound.mute = v[1] === true; sound.plain = v[2] === true; } catch { /* both on */ }
 $('all').onclick = () => { sound.toggle(); switches(); };
 $('talk').onclick = () => { sound.hush(); switches(); };
 switches();

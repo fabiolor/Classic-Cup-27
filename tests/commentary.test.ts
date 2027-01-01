@@ -4,7 +4,7 @@ import { DT } from '../src/sim/constants';
 import { NAMES } from '../src/names';
 import { rng } from '../src/sim/math';
 import { Match } from '../src/sim/match';
-import { CONSONANTS, RATE, seconds, speak } from '../src/voice';
+import { CONSONANTS, RATE, seconds, speak, vowels } from '../src/voice';
 
 const pitch = (l: Line) => l.say.reduce((a, s) => a + (s.from + s.to) / 2, 0) / l.say.length;
 const mean = (mood: Mood, heat: number, f: (l: Line) => number) => { const c = new Commentary(1); let s = 0; for (let i = 0; i < 60; i++) s += f(c.line(mood, heat)); return s / 60; };
@@ -16,6 +16,13 @@ describe('voice', () => {
       const x = speak([{ c, v: v as 'a', d: 0.12, from: 180, to: 210, loud: 1, push: 0.6 }], r); let top = 0; for (const y of x) { expect(Number.isFinite(y)).toBe(true); top = Math.max(top, Math.abs(y)); }
       expect(top, c + v).toBeGreaterThan(0.2); expect(top).toBeLessThanOrEqual(1);
     }
+  });
+  it('keeps the noise of consonants well under the vowels', () => {
+    const r = rng(1), peak = (x: Float32Array, a: number, b: number) => { let t = 0; for (let i = Math.round(a * RATE); i < b * RATE; i++) t = Math.max(t, Math.abs(x[i])); return t; };
+    const say = (c: string) => speak([{ c, v: 'a', d: 0.2, from: 150, to: 150, loud: 1, push: 0.3 }], r);
+    expect(peak(say('s'), 0, 0.06)).toBeLessThan(peak(say('s'), 0.12, 0.25) * 0.35);
+    const first = Math.abs(say('t')[0]); expect(first).toBeLessThan(0.001);
+    expect(vowels(new Commentary(1).line('chat').say).every((s) => s.c === '')).toBe(true);
   });
   it('is quick enough to be made while playing', () => {
     const c = new Commentary(1), r = rng(1), l = c.line('chat').say; speak(l, r);

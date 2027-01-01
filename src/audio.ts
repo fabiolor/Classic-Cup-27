@@ -3,7 +3,7 @@ import type { Match } from './sim/match';
 import { PITCH } from './sim/constants';
 import { clamp } from './sim/math';
 import { Commentary, Line } from './commentary';
-import { RATE, Syllable, speak } from './voice';
+import { RATE, Syllable, speak, vowels } from './voice';
 
 /** Everything in src/sounds, by name. Several numbered takes of one sound take turns. See SUONI.md for where they come from. */
 const FILES = import.meta.glob('./sounds/*.mp3', { query: '?inline', import: 'default', eager: true }) as Record<string, string>;
@@ -29,6 +29,7 @@ export class Sound {
   private slow = false; private beat = 0; private chantIn = 12; private chanting: { g: GainNode; src: AudioBufferSourceNode; left: number } | null = null;
   private storm = 9;
   readonly commentary = new Commentary(); private warm = new Commentary();
+  plain = false; // vowels alone, for whoever likes the voice without consonants
   muted = false; mute = false; // everything; the commentator alone
 
   /** Must be called from a click or a key: browsers keep quiet until then. */
@@ -91,7 +92,7 @@ export class Sound {
     const parts: Syllable[][] = [[]]; for (const y of l.say) { parts[parts.length - 1].push(y); if ((y.rest ?? 0) >= 0.1) parts.push([]); }
     let at = c.currentTime; const next = () => {
       const part = parts.shift(); if (this.talk !== t || !part?.length) return;
-      const x = speak(part, Math.random), b = c.createBuffer(1, x.length, RATE), s = c.createBufferSource(); b.getChannelData(0).set(x); s.buffer = b; s.connect(g);
+      const x = speak(this.plain ? vowels(part) : part, Math.random), b = c.createBuffer(1, x.length, RATE), s = c.createBufferSource(); b.getChannelData(0).set(x); s.buffer = b; s.connect(g);
       at = Math.max(at, c.currentTime); s.start(at); at += x.length / RATE; t.last = s; if (parts[0]?.length) setTimeout(next, 60);
       s.onended = () => { if (this.talk === t && t.last === s) { this.talk = null; this.to(this.under.gain, 1, 0.25); } };
     };

@@ -52,5 +52,7 @@ Cosa dire e quando lo decide `src/commentary.ts`.
 - Una frase più importante interrompe le altre: gol, poi fine partita, risata, fallo e parata, tiro, resto.
 - Dopo un tiro e durante la mira tace. Parla circa metà del tempo; quanto, si regola con `TALK.pass` e `TALK.gap`.
 - **Prova di comprensione:** un riconoscitore vocale inglese (PocketSphinx), dovendo scegliere tra i 22 cognomi, ne ha
-  indovinati 106 su 132; a caso sarebbero 6. I più difficili sono Stinco, Zarpazo e Traversa.
+  indovinati 118 su 132; a caso sarebbero 6. I più difficili sono Tibia e Polmoni.
+- **Niente scariche:** il soffio delle consonanti resta sotto un quinto della vocale (`HISS` in `voice.ts`) e non parte mai di
+  colpo; ogni sillaba ha la stessa forza. In "Prova suoni" si può scegliere la voce a sole vocali.
 - Tasto N, o il pulsante nel menu, spegne solo la telecronaca. M spegne tutto. La scelta viene ricordata.

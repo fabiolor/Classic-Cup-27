@@ -30,12 +30,18 @@ const SOUNDS: Record<string, Sound> = {
 };
 export const CONSONANTS = Object.keys(SOUNDS);
 
+/** The same line with its vowels alone: no consonant, no noise, only the tune. */
+export const vowels = (line: Syllable[]): Syllable[] => line.filter((s) => !s.bare).map((s) => ({ ...s, c: '', long: false, d: s.d + (SOUNDS[s.c]?.shut ?? 0) * 0.5, rest: Math.max(s.rest ?? 0, 0.014) }));
+
 /** A two-pole resonance whose centre can move while it rings. */
 class Ring {
   private a = 0; private b = 0; private c = 0; private y1 = 0; private y2 = 0;
   set(f: number, bw: number) { const r = Math.exp((-Math.PI * bw) / RATE); this.c = -r * r; this.b = 2 * r * Math.cos((2 * Math.PI * Math.min(f, RATE * 0.45)) / RATE); this.a = 1 - this.b - this.c; }
   run(x: number) { const y = this.a * x + this.b * this.y1 + this.c * this.y2; this.y2 = this.y1; this.y1 = y; return y; }
 }
+
+/** Peak of a consonant's noise against a vowel's. Any louder and it is heard as a crackle, not as a letter. */
+const HISS = { burst: 0.16, air: 0.2, soft: 0.004 }; // stops; s, sc, f; and seconds it takes to come and to go
 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (k: number) => { const q = Math.min(1, Math.max(0, k)); return q * q * (3 - 2 * q); };
@@ -45,19 +51,23 @@ export const seconds = (s: Syllable[]) => s.reduce((t, y) => t + shutFor(y) + y.
 
 export function speak(line: Syllable[], rand: () => number): Float32Array {
   const out = new Float32Array(Math.ceil(seconds(line) * RATE)), F = [new Ring(), new Ring(), new Ring(), new Ring()];
+  const noise = new Float32Array(out.length), spans: { at: number; to: number; loud: number; hiss?: [number, number, number] }[] = [];
   const hiss = new Ring(), hiss2 = new Ring();
-  let n = 0, phase = 0, last = 0, wob = 0, drift = 0, gain = 0, top = 0, t = 0;
+  let n = 0, phase = 0, last = 0, wob = 0, drift = 0, gain = 0, t = 0;
   let mouth: [number, number, number] = [500, 1400, 2500];
   for (const s of line) {
     const k = SOUNDS[s.c] ?? SOUNDS[''], v = FORMANTS[s.v], w = FORMANTS[s.into ?? s.v], open = Math.round(shutFor(s) * RATE), mute = s.bare && s.c !== 'r', body = Math.round(s.d * RATE), rest = Math.round((s.rest ?? 0) * RATE);
     const start: [number, number, number] = k.from[0] ? k.from : mouth, move = (k.glide ?? 0.045) * RATE, puff = k.noise ? Math.round(k.noise[1] * RATE) + (k.air && s.long ? open / 2 : 0) : 0;
     if (k.noise) { hiss.set(k.noise[0], k.noise[0] * 0.35); hiss2.set(k.noise[0] * 1.35, k.noise[0] * 0.5); }
+    const was: [number, number, number] = [...mouth], turn = 0.014 * RATE, span = { at: n, to: n + open + body, loud: s.loud, hiss: undefined as [number, number, number] | undefined };
+    if (puff) { const a = n + (k.air ? 0 : Math.max(0, open - 2)); span.hiss = [a, a + puff, (k.air ? HISS.air : HISS.burst) * k.noise![2] * s.loud]; }
+    if (!mute) spans.push(span); else if (span.hiss) spans.push({ ...span, loud: 0 });
     for (let i = 0; i < open + body + rest && n < out.length; i++, n++) {
       const u = i - open, shut = u < 0, gone = u >= body, along = Math.min(1, Math.max(0, u / body));
       if (n % 48 === 0) { // the mouth moves in steps of 2 ms
         const q = shut ? 0 : ease(u / move), g = ease((along - 0.3) / 0.6);
         const wide = 1 + s.push * 0.12; // shouting opens the jaw
-        for (let j = 0; j < 3; j++) mouth[j] = mix(start[j], mix(v[j], w[j], g) * (j === 0 ? wide : 1), q);
+        for (let j = 0; j < 3; j++) mouth[j] = mix(mix(was[j], start[j], ease(i / turn)), mix(v[j], w[j], g) * (j === 0 ? wide : 1), q); // never a jump: a resonance that jumps, clicks
         F[0].set(mouth[0] * TRACT, 70 + 60 * s.push); F[1].set(mouth[1] * TRACT, 100 + 40 * s.push); F[2].set(mouth[2] * TRACT, 160); F[3].set(3500 * TRACT, 260);
         wob += (rand() - 0.5) * 0.012 - wob * 0.1; drift = 1 + wob * (1 + s.push);
       }
@@ -72,12 +82,17 @@ export function speak(line: Syllable[], rand: () => number): Float32Array {
       let y = (buzz + air) * gain; for (const f of F) y = f.run(y);
       // Air: the burst or hiss of the consonant, over the closing of the mouth or the first moments after.
       const a = k.air ? i : i - Math.max(0, open - 2);
-      if (k.noise && a >= 0 && a < puff) y += (hiss.run(white) + hiss2.run(white) * 0.6) * k.noise[2] * s.loud * Math.sin(Math.PI * Math.min(1, (a + 1) / puff) ** 0.6) * 0.9;
-      out[n] = y; top = Math.max(top, Math.abs(y));
+      if (k.noise && a >= 0 && a < puff) { const soft = HISS.soft * RATE; noise[n] = (hiss.run(white) + hiss2.run(white) * 0.6) * ease(a / soft) * ease((puff - a) / Math.max(soft, puff * 0.5)); }
+      out[n] = y;
     }
   }
-  // Same strength whatever the vowel, and a gentle ceiling: a microphone held too close.
-  const g = 1 / Math.max(1e-6, top), peak = Math.max(...line.map((s) => s.loud));
-  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * g * 2.2) * 0.8 * (0.35 + 0.65 * peak);
+  // Every syllable brought to its own strength: left alone, an "a" is three times an "i". Then the noises, each in its place.
+  let g = 0, at = 0; const gains = spans.map((p) => { let top = 1e-6; for (let i = p.at; i < p.to && i < out.length; i++) top = Math.max(top, Math.abs(out[i])); return p.loud ? p.loud / top : 0; });
+  const first = gains.find((v) => v > 0) ?? 1; let goal = (g = first);
+  for (let i = 0; i < out.length; i++) { while (at < spans.length && i >= spans[at].at) { if (gains[at]) goal = gains[at]; at++; } g += (goal - g) * 0.004; out[i] *= g; }
+  for (const { hiss: h } of spans) if (h) { let top = 1e-6; for (let i = h[0]; i < h[1] && i < out.length; i++) top = Math.max(top, Math.abs(noise[i])); for (let i = h[0]; i < h[1] && i < out.length; i++) out[i] += (noise[i] / top) * h[2]; }
+  // A gentle ceiling: a microphone held too close. And nothing starts or stops on a step.
+  const edge = Math.min(out.length >> 1, 0.006 * RATE);
+  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * 1.5) * 0.85 * ease(i / edge) * ease((out.length - 1 - i) / edge);
   return out;
 }
