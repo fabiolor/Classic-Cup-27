@@ -4,24 +4,29 @@
  */
 
 export type Vowel = 'a' | 'e' | 'i' | 'o' | 'u';
-/** One syllable: `c` is '' or a consonant, pitches in Hz, `d` in seconds, `loud` 0..1, `push` 0 relaxed to 1 shouted. */
-export interface Syllable { c: string; v: Vowel; d: number; from: number; to: number; loud: number; push: number; rest?: number; shake?: number; breath?: number; into?: Vowel }
+/** One syllable: `bare` is a consonant with no vowel after it, `long` a double one; `c` is '' or a consonant, pitches in Hz, `d` in seconds, `loud` 0..1, `push` 0 relaxed to 1 shouted. */
+export interface Syllable { c: string; v: Vowel; d: number; from: number; to: number; loud: number; push: number; rest?: number; shake?: number; breath?: number; into?: Vowel; bare?: boolean; long?: boolean }
 
 export const RATE = 24000;
 const TRACT = 1.1; // a smaller head than a real man's: cartoon, not chipmunk
 const FORMANTS: Record<Vowel, [number, number, number]> = { a: [800, 1300, 2550], e: [500, 1850, 2500], i: [300, 2250, 2950], o: [480, 900, 2450], u: [330, 780, 2300] };
 /** Where the mouth starts from, how long it stays shut, and the noise it makes on opening: [colour Hz, seconds, loudness]. */
-interface Sound { from: [number, number, number]; shut: number; hum: number; noise?: [number, number, number]; glide?: number }
+interface Sound { from: [number, number, number]; shut: number; hum: number; noise?: [number, number, number]; glide?: number; air?: boolean }
 const SOUNDS: Record<string, Sound> = {
   '': { from: [0, 0, 0], shut: 0, hum: 0 },
-  p: { from: [250, 750, 2200], shut: 0.045, hum: 0, noise: [900, 0.012, 0.7] }, b: { from: [250, 800, 2200], shut: 0.035, hum: 0.3, noise: [700, 0.008, 0.35] },
-  t: { from: [250, 1750, 2700], shut: 0.045, hum: 0, noise: [4200, 0.018, 0.8] }, d: { from: [250, 1700, 2650], shut: 0.03, hum: 0.3, noise: [3300, 0.009, 0.35] },
+  p: { from: [250, 750, 2200], shut: 0.06, hum: 0, noise: [900, 0.018, 0.9] }, b: { from: [250, 800, 2200], shut: 0.035, hum: 0.3, noise: [700, 0.008, 0.35] },
+  t: { from: [250, 1750, 2700], shut: 0.055, hum: 0, noise: [4200, 0.022, 0.9] }, d: { from: [250, 1700, 2650], shut: 0.03, hum: 0.3, noise: [3300, 0.009, 0.35] },
   k: { from: [250, 1900, 2300], shut: 0.05, hum: 0, noise: [2000, 0.026, 0.8] }, g: { from: [250, 1800, 2250], shut: 0.035, hum: 0.3, noise: [1700, 0.012, 0.4] },
-  m: { from: [260, 950, 2200], shut: 0.05, hum: 0.55 }, n: { from: [260, 1550, 2500], shut: 0.045, hum: 0.55 },
-  l: { from: [340, 1150, 2750], shut: 0.035, hum: 0.7, glide: 0.04 }, r: { from: [420, 1300, 1900], shut: 0.022, hum: 0.25 },
-  s: { from: [280, 1650, 2600], shut: 0, hum: 0, noise: [6200, 0.085, 0.55] }, z: { from: [280, 1650, 2600], shut: 0, hum: 0.3, noise: [5600, 0.06, 0.35] },
-  f: { from: [280, 1100, 2300], shut: 0, hum: 0, noise: [3500, 0.07, 0.3] }, v: { from: [270, 1000, 2250], shut: 0.03, hum: 0.45, noise: [2600, 0.03, 0.12] },
+  m: { from: [260, 950, 2200], shut: 0.065, hum: 0.6 }, n: { from: [260, 1550, 2500], shut: 0.055, hum: 0.6 },
+  l: { from: [340, 1150, 2750], shut: 0.05, hum: 0.7, glide: 0.04 }, r: { from: [420, 1300, 1900], shut: 0.022, hum: 0.25 },
+  // `air`: the breath comes first and the voice after, or an s turns into a z.
+  s: { from: [280, 1650, 2600], shut: 0.075, hum: 0, noise: [6200, 0.085, 0.6], air: true }, z: { from: [280, 1650, 2600], shut: 0, hum: 0.3, noise: [5600, 0.06, 0.35] },
+  f: { from: [280, 1100, 2300], shut: 0.06, hum: 0, noise: [3500, 0.07, 0.35], air: true }, v: { from: [270, 1000, 2250], shut: 0.03, hum: 0.45, noise: [2600, 0.03, 0.12] },
   h: { from: [0, 0, 0], shut: 0, hum: 0, noise: [1300, 0.06, 0.45] }, j: { from: [280, 2200, 2950], shut: 0.02, hum: 0.6, glide: 0.07 }, w: { from: [300, 650, 2250], shut: 0.02, hum: 0.6, glide: 0.07 },
+  // Written in capitals: ciao, gelo, scia, pizza, gnomo, aglio. And x, the j of Jorge.
+  C: { from: [270, 2050, 2800], shut: 0.045, hum: 0, noise: [3100, 0.055, 0.7] }, G: { from: [270, 2050, 2800], shut: 0.035, hum: 0.3, noise: [2900, 0.035, 0.4] },
+  S: { from: [280, 1950, 2700], shut: 0.085, hum: 0, noise: [3000, 0.095, 0.6], air: true }, Z: { from: [280, 1650, 2600], shut: 0.045, hum: 0, noise: [5600, 0.055, 0.6] },
+  N: { from: [260, 2050, 2800], shut: 0.06, hum: 0.55, glide: 0.07 }, L: { from: [300, 2050, 2850], shut: 0.05, hum: 0.65, glide: 0.07 }, x: { from: [0, 0, 0], shut: 0.06, hum: 0, noise: [1600, 0.07, 0.6], air: true },
 };
 export const CONSONANTS = Object.keys(SOUNDS);
 
@@ -35,7 +40,8 @@ class Ring {
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (k: number) => { const q = Math.min(1, Math.max(0, k)); return q * q * (3 - 2 * q); };
 
-export const seconds = (s: Syllable[]) => s.reduce((t, y) => t + (SOUNDS[y.c]?.shut ?? 0) + y.d + (y.rest ?? 0), 0) + 0.08;
+const shutFor = (y: Syllable) => { const s = SOUNDS[y.c]?.shut ?? 0; return y.long ? s * 2 + (s ? 0 : 0.04) : s; }; // a double consonant is a mouth shut for longer
+export const seconds = (s: Syllable[]) => s.reduce((t, y) => t + shutFor(y) + y.d + (y.rest ?? 0), 0) + 0.08;
 
 export function speak(line: Syllable[], rand: () => number): Float32Array {
   const out = new Float32Array(Math.ceil(seconds(line) * RATE)), F = [new Ring(), new Ring(), new Ring(), new Ring()];
@@ -43,8 +49,8 @@ export function speak(line: Syllable[], rand: () => number): Float32Array {
   let n = 0, phase = 0, last = 0, wob = 0, drift = 0, gain = 0, top = 0, t = 0;
   let mouth: [number, number, number] = [500, 1400, 2500];
   for (const s of line) {
-    const k = SOUNDS[s.c] ?? SOUNDS[''], v = FORMANTS[s.v], w = FORMANTS[s.into ?? s.v], open = Math.round(k.shut * RATE), body = Math.round(s.d * RATE), rest = Math.round((s.rest ?? 0) * RATE);
-    const start: [number, number, number] = k.from[0] ? k.from : mouth, move = (k.glide ?? 0.045) * RATE, puff = k.noise ? Math.round(k.noise[1] * RATE) : 0;
+    const k = SOUNDS[s.c] ?? SOUNDS[''], v = FORMANTS[s.v], w = FORMANTS[s.into ?? s.v], open = Math.round(shutFor(s) * RATE), mute = s.bare && s.c !== 'r', body = Math.round(s.d * RATE), rest = Math.round((s.rest ?? 0) * RATE);
+    const start: [number, number, number] = k.from[0] ? k.from : mouth, move = (k.glide ?? 0.045) * RATE, puff = k.noise ? Math.round(k.noise[1] * RATE) + (k.air && s.long ? open / 2 : 0) : 0;
     if (k.noise) { hiss.set(k.noise[0], k.noise[0] * 0.35); hiss2.set(k.noise[0] * 1.35, k.noise[0] * 0.5); }
     for (let i = 0; i < open + body + rest && n < out.length; i++, n++) {
       const u = i - open, shut = u < 0, gone = u >= body, along = Math.min(1, Math.max(0, u / body));
@@ -55,8 +61,8 @@ export function speak(line: Syllable[], rand: () => number): Float32Array {
         F[0].set(mouth[0] * TRACT, 70 + 60 * s.push); F[1].set(mouth[1] * TRACT, 100 + 40 * s.push); F[2].set(mouth[2] * TRACT, 160); F[3].set(3500 * TRACT, 260);
         wob += (rand() - 0.5) * 0.012 - wob * 0.1; drift = 1 + wob * (1 + s.push);
       }
-      const voiced = shut ? k.hum : gone ? 0 : 1, soft = Math.min(1, (body - u) / (0.022 * RATE));
-      gain += ((shut ? voiced : gone ? 0 : soft * (0.88 + 0.12 * Math.sin(Math.PI * along))) * s.loud - gain) * 0.006;
+      const voiced = shut ? k.hum : gone || mute ? 0 : 1, soft = Math.min(1, (body - u) / (0.022 * RATE));
+      gain += ((shut ? voiced : gone || mute ? 0 : soft * (0.88 + 0.12 * Math.sin(Math.PI * along))) * s.loud - gain) * 0.006;
       // Voice: a rounded opening, a sharp closing. Shouting closes sharper and holds less.
       const shake = s.shake ? 1 + s.shake * ease(along * 4) * Math.sin(2 * Math.PI * 5.6 * (t += 1 / RATE)) : 1;
       phase += (mix(s.from, s.to, along) * drift * shake) / RATE; if (phase >= 1) phase -= 1;
@@ -65,7 +71,7 @@ export function speak(line: Syllable[], rand: () => number): Float32Array {
       const white = rand() * 2 - 1, air = white * (0.02 + (s.breath ?? 0) * 0.35) * (phase < oq ? 1 : 0.4);
       let y = (buzz + air) * gain; for (const f of F) y = f.run(y);
       // Air: the burst or hiss of the consonant, over the closing of the mouth or the first moments after.
-      const a = i - Math.max(0, open - 2);
+      const a = k.air ? i : i - Math.max(0, open - 2);
       if (k.noise && a >= 0 && a < puff) y += (hiss.run(white) + hiss2.run(white) * 0.6) * k.noise[2] * s.loud * Math.sin(Math.PI * Math.min(1, (a + 1) / puff) ** 0.6) * 0.9;
       out[n] = y; top = Math.max(top, Math.abs(y));
     }

@@ -55,6 +55,12 @@ vale sempre l'ultimo lancio.
 
 Cosa cambia ogni caratteristica, le probabilità dei contrasti e i pesi sono in `LOGICHE.md`.
 
+## Giocatori
+
+I 22 giocatori hanno un nome inventato e sempre uguale, legato al ruolo (`src/names.ts`): Traversa fa l'attaccante, Muraglia
+il difensore. Il cognome compare nella targhetta in basso, sotto "GOL!" e tra i marcatori, e lo dice il telecronista.
+Un tiro deviato resta di chi ha tirato; negli altri casi è autorete.
+
 ## Uccellini
 
 Ogni tanto uno stormo di dieci uccelli attraversa il campo in un'unica direzione, con l'ultimo che arranca

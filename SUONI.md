@@ -41,8 +41,16 @@ rete, ghiaccio, cuore e la parte grave dei colpi al pallone.
 La voce è calcolata nel browser (`src/voice.ts`): un ronzio che passa per quattro risonanze, come nella bocca. Nessun campione.
 Cosa dire e quando lo decide `src/commentary.ts`.
 
-- La lingua è inventata ma sempre uguale: ogni giocatore e squadra ha il suo nome, e gol, fallo e corner la loro parola.
+- **Niente è registrato:** ogni frase viene composta e pronunciata sul momento, quindi può dire qualunque nome.
+- **I cognomi sono quelli veri** (`src/names.ts`, con la pronuncia accanto), gli stessi che si leggono a schermo. Il resto è
+  una lingua inventata ma coerente: gol, fallo, corner, squadre e numeri hanno sempre la stessa parola.
+- Un passaggio viene chiamato mentre parte, col nome di chi lo riceve; più passaggi di fila fanno salire il ritmo.
+- **Per non ripetersi:** sette intonazioni, più modi di dire ogni cosa e mai lo stesso due volte di fila, 20 parole di
+  riempimento pescate a ogni partita tra più di 50, con tre intercalari preferiti.
+- **Umore** (`temper`): si accende se la partita è in bilico negli ultimi 45 secondi, si annoia con quattro gol di scarto.
 - Il significato sta in altezza, velocità e volume. Più la palla è vicina alla porta, più sale, accelera e lascia meno pause.
 - Una frase più importante interrompe le altre: gol, poi fine partita, risata, fallo e parata, tiro, resto.
-- Dopo un tiro e durante la mira tace. Parla tra il 12% e il 50% del tempo (verificato dai test).
+- Dopo un tiro e durante la mira tace. Parla circa metà del tempo; quanto, si regola con `TALK.pass` e `TALK.gap`.
+- **Prova di comprensione:** un riconoscitore vocale inglese (PocketSphinx), dovendo scegliere tra i 22 cognomi, ne ha
+  indovinati 106 su 132; a caso sarebbero 6. I più difficili sono Stinco, Zarpazo e Traversa.
 - Tasto N, o il pulsante nel menu, spegne solo la telecronaca. M spegne tutto. La scelta viene ricordata.

@@ -59,6 +59,8 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 #log .wide{overflow-x:auto;margin-bottom:16px}#log td,#log th{white-space:nowrap;font-variant-numeric:tabular-nums}#log p{max-width:70ch}#log textarea{width:100%;height:110px;font:13px monospace;margin-bottom:12px}
 #pick{display:flex;gap:8px 26px;justify-content:center;flex-wrap:wrap}#pick select{font:inherit;min-height:40px;padding:4px 10px;margin-left:6px;border:0;background:#fff;color:var(--ink)}#pick select:focus-visible{outline:4px solid var(--sun)}
 #intro{position:fixed;left:16px;top:66px;background:var(--ink);color:#fff;padding:9px 16px;border-left:6px solid var(--sun);transform:skewX(-9deg);animation:slide .35s cubic-bezier(.2,.9,.3,1)}#intro>*{display:block;transform:skewX(9deg)}#intro b{color:var(--sun);font-size:19px}@keyframes slide{0%{transform:translateX(-110%)}100%{transform:skewX(-9deg)}}
+#tags>div{position:fixed;bottom:14px;left:16px;display:flex;color:#fff;font-weight:700;font-size:17px;transform:skewX(-9deg);background:var(--ink);pointer-events:none}#tags>#tag1{left:auto;right:16px}#tags b{background:#1f6fe5;padding:4px 10px;font-variant-numeric:tabular-nums}#tags #tag1 b{background:#d7202f}#tags span{padding:4px 12px}@media(max-width:1180px){#tags>div{bottom:58px}}
+#msg small{display:block;font-size:.42em;line-height:1.3;color:#fff;-webkit-text-stroke-width:2px}
 #draw kbd{background:var(--ink);color:#fff}
 @media(prefers-reduced-motion:reduce){.side.land svg{animation:none}}
 #msg.small{font-size:clamp(28px,5.5vw,72px)}
@@ -70,6 +72,7 @@ table{border-collapse:collapse;font-size:15px;width:100%;font-weight:500}td,th{p
 <canvas id="radar" width="380" height="255" hidden></canvas>
 <div id="msg" aria-live="polite"></div>
 <div id="intro" hidden></div>
+<div id="tags" hidden><div id="tag0" hidden></div><div id="tag1" hidden></div></div>
 <div id="timer" hidden><i></i></div>
 <div id="hint" hidden></div>
 <div class="sheet" id="menu"><div>

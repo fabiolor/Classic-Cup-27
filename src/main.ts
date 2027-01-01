@@ -12,6 +12,7 @@ import { Sound } from './audio';
 import type { Mood } from './commentary';
 
 import { LOGO, ready } from './art';
+import { nameOf } from './names';
 
 await ready;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -137,8 +138,8 @@ function start(human: boolean) {
   sound.start(); controls.swallow(); $('draw').hidden = true;
   match = new Match({ human: [human, false], level: LEVELS[level], seed: Date.now() & 0xffffff, sheets, ...(trial ? choice : {}) });
   view.setMatch(match); sound.begin();
-  state = 'play'; acc = 0; changed = false;
-  $('menu').hidden = true; $('score').hidden = $('radar').hidden = false; $('hint').hidden = !human;
+  state = 'play'; acc = 0; changed = false; scorers = [];
+  $('menu').hidden = true; $('score').hidden = $('radar').hidden = $('tags').hidden = false; $('hint').hidden = !human;
   ($('go') as HTMLButtonElement).blur(); intro();
 }
 
@@ -173,7 +174,7 @@ function book() {
 }
 // ---------------------------------------------------------------- the sound board
 
-const VOICES: [string, Mood, number][] = [['Giro palla', 'chat', 0], ['Si avvicina', 'rise', 0.35], ['In area', 'rise', 1], ['Tiro', 'shot', 1], ['Gol', 'goal', 1], ['Palo, parata, fuori', 'ooh', 1], ['Fallo', 'angry', 1], ['Arbitro KO, uccellino', 'laugh', 1], ['Sorpresa', 'gasp', 1], ['Inizio partita', 'hello', 1], ['Fine partita', 'end', 1]];
+const VOICES: [string, Mood, number][] = [['Giro palla', 'chat', 0], ['Si avvicina', 'rise', 0.35], ['In area', 'rise', 1], ['Tiro', 'shot', 1], ['Gol', 'goal', 1], ['Palo, parata, fuori', 'ooh', 1], ['Fallo', 'angry', 1], ['Arbitro KO, uccellino', 'laugh', 1], ['Sorpresa', 'gasp', 1], ['Passaggio', 'pass', 0.3], ['Lancio lungo', 'long', 0.3], ['Palla rubata', 'steal', 0.3], ['Dribbling', 'solo', 0.5], ['Risultato', 'score', 0], ['Inizio partita', 'hello', 1], ['Fine partita', 'end', 1]];
 const NOISES: [string, [string, string][]][] = [
   ['Pubblico', [['Brusio', 'calm'], ['Azione pericolosa', 'hot'], ['Coro', 'chant-1'], ['Coro con mani', 'chant-2'], ['Boato del gol', 'roar'], ['Delusione', 'ooh'], ['Fischi', 'boo'], ['Risate', 'laugh'], ['Sussulto', 'gasp'], ['Applausi', 'clap']]],
   ['Campo', [['Tocco', 'touch'], ['Passaggio', 'kick'], ['Tiro forte', 'boot'], ['Rimbalzo', 'bounce'], ['Palo', 'post'], ['Rete', 'net'], ['Parata', 'glove'], ['Contrasto', 'tackle'], ['Scivolata', 'slide'], ['Scatto', 'run'], ['Fiatone', 'pant'], ['Fischio', 'whistle'], ['Fischio lungo', 'longwhistle']]],
@@ -215,13 +216,13 @@ $('lcopy').onclick = async () => {
 $('lwipe').onclick = () => { if ($('lwipe').textContent === 'Cancella tutto') $('lwipe').textContent = 'Sicuro? Premi ancora'; else { log.clear(); book(); } };
 
 function toggle() {
-  if (state === 'play') { state = 'pause'; menu('Pausa', `${KITS[0].name} ${match.score[0]} - ${match.score[1]} ${KITS[1].name}`, true); }
+  if (state === 'play') { state = 'pause'; menu('Pausa', `${KITS[0].name} ${match.score[0]} - ${match.score[1]} ${KITS[1].name}.${netted()}`, true); }
   else if (state === 'pause') { state = 'play'; $('menu').hidden = true; $('hint').hidden = !match.human[0]; }
 }
 $('go').onclick = () => (state === 'pause' ? toggle() : table(true));
 $('watch').onclick = () => {
   if (state !== 'pause') return table(false);
-  sound.shut(); state = 'menu'; match = demo(); $('score').hidden = $('radar').hidden = true; menu(...HOME);
+  sound.shut(); state = 'menu'; match = demo(); $('score').hidden = $('radar').hidden = $('tags').hidden = true; menu(...HOME);
 };
 controls.onKey = (k) => {
   if (k === 'KeyO') { tuning(); return; }
@@ -253,13 +254,20 @@ const paint = () => [...$('lv').children].forEach((b, i) => b.setAttribute('aria
 paint();
 
 let msgT = 0;
-function say(text: string, long = false, small = false) {
+function say(text: string, long = false, small = false, under = '') {
   const m = $('msg');
   m.className = ''; void m.offsetWidth;
-  m.textContent = text; m.className = (long ? 'on long' : 'on') + (small ? ' small' : '');
+  m.textContent = text; if (under) m.append(Object.assign(document.createElement('small'), { textContent: under })); m.className = (long ? 'on long' : 'on') + (small ? ' small' : '');
   clearTimeout(msgT);
   msgT = window.setTimeout(() => (m.className = ''), long ? 3400 : 1500);
 }
+
+/** Goals of the match in play, in order; -1 is an own goal. */
+let scorers: { id: number; team: 0 | 1 }[] = [];
+const netted = () => {
+  const by = new Map<string, number>(); for (const g of scorers) { const k = g.id >= 0 ? nameOf(g.id).last : `autorete (${KITS[g.team].name})`; by.set(k, (by.get(k) ?? 0) + 1); }
+  return by.size ? ` Gol di ${[...by].map(([k, n]) => (n > 1 ? `${k} ${n}` : k)).join(', ')}.` : '';
+};
 
 let freeze = 0; // impact frame: the picture stands still for a blink when a big shot is struck
 const PIECES: Record<string, string> = { corner: 'Corner!', freekick: 'Punizione', penalty: 'Rigore!', goalkick: '', kickin: '', kickoff: '' };
@@ -276,7 +284,7 @@ function events() {
     if (e.kind === 'goal') view.goal();
     if (e.kind === 'post') { view.hitPost(); view.bang(1.4); }
     if (state !== 'play') continue;
-    if (e.kind === 'goal') say('GOL!', true);
+    if (e.kind === 'goal') { scorers.push({ id: e.id ?? -1, team: e.team as 0 | 1 }); say('GOL!', true, false, e.id! >= 0 ? nameOf(e.id!).last : 'Autorete'); }
     if (e.kind === 'post' && match.phase === 'play') say('Palo!'); // not when the ball is already dead or in
     if (e.kind === 'ref' && e.text === 'ko') say('Arbitro KO!', false, true);
     if (e.kind === 'ref' && e.text === 'belly' && match.human[0] && e.id === match.active[0]) say('Rimbalzato sull\'arbitro!', false, true);
@@ -312,11 +320,22 @@ function radar() {
   c.fillStyle = '#fff'; c.beginPath(); c.arc(match.ball.p.x, match.ball.p.z, 1.2, 0, 7); c.fill();
 }
 
+/** Names on screen: on the left the man under control, on the right the opponent on the ball. */
+const tagged = ['', ''];
+function tags() {
+  const own = match.owner >= 0 ? match.players[match.owner] : null, mine = match.human[0] ? match.players[match.active[0]] : own?.team === 0 ? own : null, foe = own?.team === 1 ? own : match.guard ? match.players[match.aim?.id ?? match.lastKicker] : null;
+  [mine, foe?.team === 1 ? foe : null].forEach((p, i) => {
+    const t = p ? `<b>${p.num}</b><span>${nameOf(p.id).last}</span>` : '';
+    if (t !== tagged[i]) { tagged[i] = t; $(`tag${i}`).hidden = !t; if (t) $(`tag${i}`).innerHTML = t; }
+  });
+}
+
 let shown = '';
 function hud() {
   const left = Math.max(0, Math.ceil(match.halfSeconds - match.time));
   $('sc').textContent = `${match.score[0]} - ${match.score[1]}`;
   $('ck').textContent = `${match.half}T ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  tags();
   const a = match.aim;
   $('timer').hidden = !a || !!a.plot;
   radar();
@@ -364,8 +383,8 @@ function advance(dt: number, draw = true) {
         if (human) log.add(match, sheets, trial, trial ? 0 : REROLLS - left, changed);
         state = 'menu';
         menu(human ? (a > b ? 'Vittoria!' : a < b ? 'Sconfitta' : 'Pareggio') : 'Finita',
-          `${KITS[0].name} ${a} - ${b} ${KITS[1].name}. Tiri ${s.shots} a ${match.stats[1].shots}, dribbling ${s.skills}, palle rubate ${s.steals}.`);
-        match = demo(); $('score').hidden = $('radar').hidden = true;
+          `${KITS[0].name} ${a} - ${b} ${KITS[1].name}. Tiri ${s.shots} a ${match.stats[1].shots}, dribbling ${s.skills}, palle rubate ${s.steals}.${netted()}`);
+        match = demo(); $('score').hidden = $('radar').hidden = $('tags').hidden = true;
       }
     }
   }

@@ -62,7 +62,7 @@ export class Match {
   birds: Birds;
   weather: Weather;
   referee: Referee;
-  scorer = -1;
+  scorer = -1; private lastShot = { id: -1, tick: -1e9 };
 
   next: { kind: PieceKind; team: 0 | 1; x: number; z: number } | null = null;
   private soaked = false; // the ball was in a puddle a moment ago
@@ -668,6 +668,7 @@ export class Match {
       st.shots++;
       if (head) st.headers++;
       if (p.act.kind === 'volley') st.volleys++;
+      this.lastShot = { id: p.id, tick: this.tick };
       this.emit('shot', { id: p.id, team: p.team, power: k.aimed ? 1 : 0 });
       this.emit('kick', { power: sp });
       return;
@@ -1202,7 +1203,8 @@ export class Match {
       if (Math.abs(b.p.z) < GOAL.hz && b.p.y < GOAL.h) {
         this.countOnTarget();
         this.score[atk]++; this.stats[atk].goals++;
-        this.scorer = this.lastKicker >= 0 && this.players[this.lastKicker].team === atk ? this.lastKicker : -1;
+        const own = (i: number) => i >= 0 && this.players[i].team === atk, late = this.tick - this.lastShot.tick < 120 * 2.5;
+        this.scorer = own(this.lastKicker) ? this.lastKicker : late && own(this.lastShot.id) ? this.lastShot.id : -1; // a shot deflected on its way is still his who took it
         this.emit('goal', { team: atk, id: this.scorer }); this.emit('whistle', { power: 1 });
         this.dead('kickoff', def, 0, 0, 4, 'goal');
         this.referee.signal(-end, 0);

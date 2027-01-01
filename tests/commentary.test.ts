@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Commentary, Line, Mood, split } from '../src/commentary';
 import { DT } from '../src/sim/constants';
+import { NAMES } from '../src/names';
 import { rng } from '../src/sim/math';
 import { Match } from '../src/sim/match';
 import { CONSONANTS, RATE, seconds, speak } from '../src/voice';
@@ -25,12 +26,25 @@ describe('voice', () => {
 });
 
 describe('commentary', () => {
-  it('splits invented words into syllables', () => {
-    expect(split('kasto').map((s) => s[0] + s[1])).toEqual(['ka', 'to']); expect(split('kiribì').map((s) => s[2])).toEqual([false, false, true]);
+  it('splits words into sounds', () => {
+    const read = (w: string) => split(w).map((s) => s.c + (s.long ? ':' : '') + (s.bare ? '' : s.v));
+    expect(read('travèrsa')).toEqual(['t', 'ra', 've', 'r', 'sa']); expect(read('puntàZZa')).toEqual(['pu', 'n', 'ta', 'Z:a']); expect(read('kompàs')).toEqual(['ko', 'm', 'pa', 's']);
+    expect(split('kiribì').map((s) => s.stress)).toEqual([false, false, true]); expect(split('dolu').map((s) => s.stress)).toEqual([true, false]);
   });
   it('gives every player a name of his own, always the same', () => {
     const a = new Commentary(1), b = new Commentary(2), n = Array.from({ length: 22 }, (_, i) => a.name(i));
     expect(new Set(n).size).toBe(22); expect(n).toEqual(Array.from({ length: 22 }, (_, i) => b.name(i)));
+  });
+  it('knows how to read every surname', () => {
+    for (const n of NAMES.flat()) { for (const s of split(n.say)) expect(CONSONANTS, n.say).toContain(s.c); expect(split(n.say).filter((s) => s.stress).length, n.say).toBe(1); }
+  });
+  it('hardly ever says the same thing twice', () => {
+    const c = new Commentary(3), heard = new Set<string>(); let n = 0;
+    for (let i = 0; i < 200; i++) { heard.add(c.line(i % 2 ? 'chat' : 'pass', 0, i % 22, '', (i + 3) % 11).say.map((s) => s.c + s.v).join('')); n++; }
+    expect(heard.size / n).toBeGreaterThan(0.75); // a bare name is a line too
+  });
+  it('names the man a pass is meant for', () => {
+    const c = new Commentary(1); for (let i = 0; i < 40; i++) expect(c.line('pass', 0.3, 10, '', 9).say.map((s) => s.c + (s.bare ? '' : s.v)).join('')).toContain('traversa');
   });
   it('gets higher, faster and louder as the goal gets nearer', () => {
     const pace = (l: Line) => l.say.reduce((a, s) => a + s.d, 0) / l.say.length, loud = (l: Line) => Math.max(...l.say.map((s) => s.loud));
@@ -52,7 +66,7 @@ describe('commentary', () => {
         if (l) { speech += seconds(l.say); moods.add(l.mood); }
       }
     }
-    expect(speech / time).toBeGreaterThan(0.12); expect(speech / time).toBeLessThan(0.5);
-    for (const k of ['chat', 'rise', 'shot', 'ooh', 'hello', 'end']) expect(moods.has(k), k).toBe(true);
+    expect(speech / time).toBeGreaterThan(0.12); expect(speech / time).toBeLessThan(0.62);
+    for (const k of ['chat', 'rise', 'shot', 'ooh', 'hello', 'end', 'pass', 'steal', 'long', 'solo', 'score']) expect(moods.has(k), k).toBe(true);
   }, 40000); // three whole matches
 });
