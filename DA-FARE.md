@@ -5,7 +5,10 @@ Idee decise ma non ancora realizzate.
 ## 1. Arbitri diversi e meteo
 
 Realizzati: vedi `LOGICHE.md`, punti 8 e 9. Da giudicare giocando: frequenza di ogni meteo (`PLANS`), quantità di pozze
-(`WEATHER`), quanto intralcia l'arbitro grasso (`REFS`), fluidità su un computer vero con pioggia e ghiaccio.
+(`WEATHER`), quanto intralcia l'arbitro grasso (`REFS`). La fluidità è a posto anche sul ghiaccio.
+
+**Manca** la catena completa chiesta all'inizio, sole, poi pioggia, poi fango o ghiaccio nella stessa partita: oggi il meteo
+cambia al massimo una volta.
 
 ## 2. Coppa del Caso
 
@@ -26,6 +29,12 @@ Rifatto: vedi `SUONI.md`. Da giudicare a orecchio con "Prova suoni" nel menu, un
 Realizzati: vedi "Stile grafico" nel `README.md`. Il nome "Coppa del Caso" non risulta usato da altri giochi in una
 ricerca sul web, ma questa non è una verifica di marchio: prima di pubblicare va cercato nelle banche dati UIBM ed EUIPO.
 
+## 5. Solo se il gioco va online
+
+Rimandato, per ora si gioca da un solo computer: importazione del registro partite, registrazione delle partite
+abbandonate, raccolta delle partite di tutti su un piccolo server.
+
 ## Ordine
 
-Niente di deciso resta da realizzare. Restano i giudizi di chi gioca segnati sopra.
+1. Catena completa del meteo.
+2. Giudizi di chi gioca segnati sopra, e prova con un joypad vero.
