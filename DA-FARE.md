@@ -7,8 +7,8 @@ Idee decise ma non ancora realizzate.
 Realizzati: vedi `LOGICHE.md`, punti 8 e 9. Da giudicare giocando: frequenza di ogni meteo (`PLANS`), quantità di pozze
 (`WEATHER`), quanto intralcia l'arbitro grasso (`REFS`). La fluidità è a posto anche sul ghiaccio.
 
-**Manca** la catena completa chiesta all'inizio, sole, poi pioggia, poi fango o ghiaccio nella stessa partita: oggi il meteo
-cambia al massimo una volta.
+**Idea per dopo:** da erba a neve nella stessa partita, con il campo che si imbianca piano piano. La catena completa
+(sole, pioggia, poi fango o ghiaccio) è stata scartata: va bene un solo cambio a partita.
 
 ## 2. Coppa del Caso
 
@@ -36,5 +36,5 @@ abbandonate, raccolta delle partite di tutti su un piccolo server.
 
 ## Ordine
 
-1. Catena completa del meteo.
-2. Giudizi di chi gioca segnati sopra, e prova con un joypad vero.
+1. Prova con un joypad vero e giudizi di chi gioca segnati sopra.
+2. Da erba a neve.
