@@ -10,6 +10,7 @@ const DRY = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGFormat, THRE
 export const wet = {
   uRain: { value: 0 }, uWet: { value: 0 }, uMud: { value: 0 }, uIce: { value: 0 }, uSnow: { value: 0 }, uT: { value: 0 },
   uMap: { value: DRY as THREE.Texture }, uTracks: { value: null as THREE.Texture | null }, uMirror: { value: null as THREE.Texture | null }, uTM: { value: new THREE.Matrix4() },
+  uSheet: { value: null as THREE.Texture | null },
 };
 
 /** The very map the ball rolls on, as a texture. */
@@ -25,6 +26,28 @@ export function layGround(w: Weather) {
 
 const f = (v: number) => v.toFixed(4);
 
+/** Ice and its cracks cost more than all the rest of the pitch: painted once, and only for a match that freezes. */
+const ICE_PX = 40; // pixels per metre
+let sheet: THREE.WebGLRenderTarget | null = null;
+export function paintIce(r: THREE.WebGLRenderer, on: boolean) {
+  if (!on) { sheet?.dispose(); sheet = null; wet.uSheet.value = null; return; }
+  if (sheet) return;
+  sheet = new THREE.WebGLRenderTarget(mx * 2 * ICE_PX, mz * 2 * ICE_PX, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.SRGBColorSpace, anisotropy: 8, depthBuffer: false });
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    toneMapped: false, depthTest: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
+    fragmentShader: /* glsl */ `varying vec2 u; ${NOISE}
+      void main(){ vec2 p=vec2(u.x*${mx * 2}.-${mx}.,(1.-u.y)*${mz * 2}.-${mz}.);
+          vec2 cg=p*.62, ci=floor(cg), cf=fract(cg); float d1=9.,d2=9.; float wob=.12*vn(p*3.); for(int a=-1;a<2;a++)for(int b=-1;b<2;b++){ vec2 o=vec2(a,b),pt=o+h22(ci+o)-cf; float e=length(pt+wob); if(e<d1){d2=d1;d1=e;}else if(e<d2)d2=e; }
+          float crack=1.-smoothstep(.015,.05,d2-d1); vec3 ic=mix(vec3(.30,.62,.82),vec3(.70,.90,.98),q3(clamp(fbm(p*1.2)*1.2,0.,1.)));
+          ic=mix(ic,vec3(1.),crack*.8); ic=mix(ic,vec3(.95,.99,1.),step(.93,fract((p.x+p.y*.6)*.35+.2*vn(p)))*.35);
+          gl_FragColor=vec4(ic,1.); }`,
+  }));
+  q.frustumCulled = false;
+  r.setRenderTarget(sheet); r.render(q, new THREE.Camera()); r.setRenderTarget(null);
+  q.geometry.dispose(); q.material.dispose();
+  wet.uSheet.value = sheet.texture;
+}
+
 /** `turf`: the painted grass, with the lines in the alpha channel. */
 export function GROUND(turf: THREE.Texture) {
   // Lambert only to borrow the shadow map; the actual colour is painted below.
@@ -33,7 +56,7 @@ export function GROUND(turf: THREE.Texture) {
     Object.assign(s.uniforms, sun, wet, { uTurf: { value: turf } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gp; varying vec4 mp; uniform mat4 uTM;').replace('#include <project_vertex>', '#include <project_vertex>\n gp=(modelMatrix*vec4(position,1.)).xyz; mp=uTM*vec4(gp,1.);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
-      varying vec3 gp; varying vec4 mp; uniform sampler2D uTurf,uMap,uTracks,uMirror; uniform float uRain,uWet,uMud,uIce,uSnow,uT; ${NOISE} ${SHADE}
+      varying vec3 gp; varying vec4 mp; uniform sampler2D uTurf,uMap,uTracks,uMirror,uSheet; uniform float uRain,uWet,uMud,uIce,uSnow,uT; ${NOISE} ${SHADE}
       // Rings where the drops land, each cell on its own clock.
       vec2 ripples(vec2 p){ vec2 o=vec2(0.); for(int k=0;k<2;k++){ vec2 g=p*(1.6+float(k)*.9)+float(k)*5.; vec2 i=floor(g); float t=uT*1.5+h21(i+3.), n=floor(t), u=t-n;
         vec2 h=h22(i+n*3.7)-.5, d=fract(g)-.5-h*.5; float r=length(d), ring=exp(-pow((r-u*.42)*26.,2.))*(1.-u); o+=d/max(r,.01)*ring*step(.25,h21(i+n+9.)); } return o; }`)
@@ -60,9 +83,7 @@ export function GROUND(turf: THREE.Texture) {
         if(uWet>0.){ float th=1.-${f(WEATHER.puddles)}*uWet; water=smoothstep(th,th+.004,m.r); shore=smoothstep(th-.018,th,m.r)*(1.-water); rim=water*(1.-smoothstep(th+.004,th+.012,m.r));
           rip=mix(rip,ripples(p)*.10*uRain+vec2(fbm(p*5.+uT*.2)-.5)*.02,water); }
         if(uIce>0.){ float th=1.-${f(WEATHER.ice)}*uIce; ice=smoothstep(th,th+.006,m.r); alb=mix(alb,mix(alb,vec3(.62,.74,.80),.45),uIce); // frosted grass around it
-          vec2 cg=p*.62, ci=floor(cg), cf=fract(cg); float d1=9.,d2=9.; for(int a=-1;a<2;a++)for(int b=-1;b<2;b++){ vec2 o=vec2(a,b),pt=o+h22(ci+o)-cf; float e=length(pt+.12*vn(p*3.)); if(e<d1){d2=d1;d1=e;}else if(e<d2)d2=e; }
-          float crack=1.-smoothstep(.015,.05,d2-d1); vec3 ic=mix(vec3(.30,.62,.82),vec3(.70,.90,.98),q3(clamp(fbm(p*1.2)*1.2,0.,1.)));
-          ic=mix(ic,vec3(1.),crack*.8); ic=mix(ic,vec3(.95,.99,1.),step(.93,fract((p.x+p.y*.6)*.35+.2*vn(p)))*.35);
+          vec3 ic=inside?texture2D(uSheet,uv).rgb:vec3(.7,.9,.98);
           alb=mix(alb,ic,ice); lineK=mix(lineK,ln*.6,ice); rip=mix(rip,vec2(vn(p*2.)-.5)*.02,ice); water*=1.-ice; shore*=1.-ice; }
       }
       if(uSnow>0.){ float d=fbm(p*.5)*.6+vn(p*4.)*.25, mow=step(.5,fract((p.x+${hx}.)/8.)); vec3 sn=mix(vec3(.60,.70,.90),vec3(.93,.96,1.),q3(clamp(d*1.3+mow*.12,0.,1.)));
@@ -90,10 +111,10 @@ export function GROUND(turf: THREE.Texture) {
 
 /** The scene seen from below the grass, for puddles and ice. Drawn only when there is something to reflect it. */
 export class Mirror {
-  private rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 4 });
+  private rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 2 });
   private cam = new THREE.PerspectiveCamera();
   constructor() { wet.uMirror.value = this.rt.texture; }
-  resize(w: number, h: number) { this.rt.setSize(Math.ceil(w * 0.6), Math.ceil(h * 0.6)); }
+  resize(w: number, h: number) { this.rt.setSize(Math.ceil(w * 0.5), Math.ceil(h * 0.5)); }
 
   render(r: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera, look: THREE.Vector3, hide: THREE.Object3D[]) {
     const c = this.cam, seen = hide.map((o) => o.visible);

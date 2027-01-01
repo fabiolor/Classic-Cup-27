@@ -98,7 +98,8 @@ Sole, pioggia con pozze, fango, ghiaccio, neve con pallone arancione. Regole e n
 
 - `src/sim/weather.ts`: sorteggio, momento del cambio, mappa del terreno e attrito della palla in ogni punto.
 - `src/render/ground.ts`: aspetto del campo sulla stessa mappa, riflessi, impronte, pioggia e neve. Con acqua o ghiaccio
-  la scena viene disegnata due volte, la seconda dal basso, per avere riflessi veri.
+  la scena viene disegnata due volte, la seconda dal basso, per avere riflessi veri. Il ghiaccio con
+  le crepe è dipinto una volta sola a inizio partita (`paintIce`).
 - Nel fango ci si sporca (`MUDDY` in `view.ts`, `REACH` in `figure.ts`): correndo dal basso in alto, in scivolata
   soprattutto gambe e pantaloncini, da terra tutto il corpo. È solo grafica e le maglie restano riconoscibili.
 - `src/render/light.ts`: colori del cielo coperto. In `mockup/` ci sono le immagini da cui si è partiti.

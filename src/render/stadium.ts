@@ -171,7 +171,7 @@ function glow() {
 export class Stadium {
   group = new THREE.Group();
   private joy = 0;
-  private cheerU = { uT: { value: 0 }, uJoy: { value: 0 }, uBall: { value: new THREE.Vector3() }, uLate: { value: new THREE.Vector3() }, uFlock: { value: new THREE.Vector4() } };
+  private cheerU = { uT: { value: 0 }, uJoy: { value: 0 }, uHop: { value: 0 }, uBall: { value: new THREE.Vector3() }, uLate: { value: new THREE.Vector3() }, uFlock: { value: new THREE.Vector4() } };
   private heaven = heavens();
   private boxes: { m: THREE.Matrix4; c: THREE.Color; edge: boolean }[] = [];
   private seats: { x: number; y: number; z: number; pal: number }[] = [];
@@ -180,7 +180,7 @@ export class Stadium {
   private lamps = new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 });
 
   constructor(r: THREE.WebGLRenderer) {
-    this.floor = GROUND(paintTurf(r));
+    this.floor = GROUND(paintTurf(r)); this.floor.renderOrder = 1; // after everything that hides it: each of its pixels is dear
     this.group.add(this.heaven, this.floor, goal(1), goal(-1));
     this.stand(hx * 2 + 22, 2, (u, d) => [u, -hz - 8.5 - d], 0);
     for (const s of [-1, 1]) this.stand(hz * 2 + 6, 1, (u, d) => [s * (hx + 10.5 + d), u - 3], Math.PI / 2);
@@ -265,11 +265,10 @@ export class Stadium {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       toneMapped: false, uniforms: { map: { value: supporters() }, ...sun, ...this.cheerU, uRain: wet.uRain },
       // Everything about a supporter is worked out on the GPU: turning to the camera, bouncing, cheering.
-      vertexShader: /* glsl */ `attribute vec4 seat; attribute float pal; uniform float uT,uJoy; uniform vec3 uBall,uLate; uniform vec4 uFlock; varying vec2 u,hd,um; varying vec3 q; varying float lit; uniform float uRain; ${SHADE}
+      vertexShader: /* glsl */ `attribute vec4 seat; attribute float pal; uniform float uT,uJoy,uHop; uniform vec3 uBall,uLate; uniform vec4 uFlock; varying vec2 u,hd,um; varying vec3 q; varying float lit; uniform float uRain; ${SHADE}
         void main(){
           float k=floor(seat.w), h=fract(seat.w); u=vec2((uv.x+k)/8.,(uv.y+${ROWS - 1}.)/${ROWS}.);
-          float t=floor(uT*12.)/12.; // drawn at the same pace as the players
-          float hop=max(0.,sin(t*(2.+uJoy*7.)+h*6.283))*(.05+uJoy*.5);
+          float hop=max(0.,sin(uHop+h*6.283))*(.05+uJoy*.5);
           q=seat.xyz+vec3(0.,hop,0.); lit=1.-standShade(q+vec3(0.,.4,0.)); if(abs(q.x)>49.&&q.x*uSun.x>0.) lit=uGrey; // the sun is behind that end
           // Eyes on the ball, some quicker than others. A few chat with the friend in the next seat or follow the birds.
           float who=abs(pal), turn=fract(sin(floor(uT*.28+who*17.)*12.9+who*431.)*43758.5);
@@ -304,6 +303,8 @@ export class Stadium {
     this.cheerU.uBall.value.copy(ball); this.cheerU.uLate.value.lerp(ball, 1 - Math.exp(-dt * 2.2));
     if (flock) this.cheerU.uFlock.value.set(flock.x, 0, flock.z, 1); else this.cheerU.uFlock.value.w = 0;
     this.joy = Math.max(0, this.joy - dt / 4);
+    // Added up frame by frame: multiplying the time by a pace that changes would make the whole crowd shake.
+    this.cheerU.uHop.value = (this.cheerU.uHop.value + dt * (2 + this.joy * 7)) % (Math.PI * 2);
     this.cheerU.uT.value = time; this.cheerU.uJoy.value = this.joy;
     (this.heaven.material as THREE.ShaderMaterial).uniforms.uT.value = time;
   }

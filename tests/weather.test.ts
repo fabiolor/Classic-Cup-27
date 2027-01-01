@@ -53,9 +53,10 @@ describe('weather', () => {
     }
   });
   it('keeps the centre spot dry', () => { for (let s = 1; s < 40; s++) expect(new Weather(s, 'rain').surface(0, 0).kind).toBe('grass'); });
-  it('sends no birds up in the rain or in the snow', () => {
-    for (const weather of ['rain', 'snow'] as Plan[]) {
+  it('sends no birds up in the rain, in the snow or over ice', () => {
+    for (const weather of ['rain', 'snow', 'rain-ice'] as Plan[]) {
       const m = new Match({ human: [false, false], seed: 4, weather });
+      if (weather === 'rain-ice') { m.half = 2; m.time = m.halfSeconds * 0.3; }
       for (let i = 0; i < 120 * 70; i++) { m.step(); expect(m.birds.flock.length).toBe(0); }
     }
   }, 20000);

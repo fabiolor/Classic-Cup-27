@@ -162,7 +162,7 @@ export class Match {
     this.referee.step(this, dt);
     const empty = !this.birds.flock.length;
     const next = this.next?.kind ?? this.piece?.kind;
-    this.birds.step(dt, live, this.ball.p, this.next, next === 'goalkick' || next === 'corner' || next === 'keeper', this.weather.sunny);
+    this.birds.step(dt, live, this.ball.p, this.next, next === 'goalkick' || next === 'corner' || next === 'keeper', this.weather.sunny && this.weather.plan !== 'rain-ice');
     if (empty && this.birds.flock.length) this.emit('flock');
     if (live && !this.piece && this.owner < 0 && this.birds.strike(this.ball)) {
       this.emit('bird', { power: hyp(this.ball.v.x, this.ball.v.y, this.ball.v.z) });

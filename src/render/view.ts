@@ -8,7 +8,7 @@ import type { Aim } from '../sim/types';
 import { Figure, Kit, Soil, Squad } from './figure';
 import { Aviary } from './aviary';
 import { Effects } from './fx';
-import { Fall, Mirror, Tracks, layGround, wet } from './ground';
+import { Fall, Mirror, Tracks, layGround, paintIce, wet } from './ground';
 import { setSun, sun as light } from './light';
 import { ink, lineMaterial } from './toon';
 import { Stadium, ballMesh } from './stadium';
@@ -133,10 +133,11 @@ export class View {
     if (this.squad) { this.scene.remove(this.squad.group); this.squad.dispose(); }
     if (this.aviary) { this.scene.remove(this.aviary.group); this.aviary.dispose(); }
     this.aviary = new Aviary(m); this.scene.add(this.aviary.group);
+    if (this.sharp < 1) { this.sharp = 1; this.settle = 0; this.lag = 1 / 60; this.resize(); } // one slow match does not blur the next
     const squad = (this.squad = new Squad());
     this.match = m;
     const w = m.weather, soft = w.plan === 'snow' || w.plan === 'rain-mud';
-    layGround(w); this.tracks.reset(soft);
+    layGround(w); paintIce(this.renderer, w.plan === 'rain-ice'); this.tracks.reset(soft);
     (this.ball.material as THREE.ShaderMaterial).uniforms.uColor.value.set(w.plan === 'snow' ? ORANGE : 0xffffff);
     this.fx.ground = (x, z) => { const k = w.surface(x, z).kind; return k === 'grass' && w.wet > 0.3 ? 'wet' : k; };
     this.steps = [...m.players, m.referee.p].map((p) => ({ x: p.x, z: p.z, s: 1, soil: { run: 0, slide: 0, fall: 0 } }));

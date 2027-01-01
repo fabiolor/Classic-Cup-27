@@ -78,7 +78,7 @@ export class Birds {
     }
   }
 
-  /** `clock` is false while play is stopped. Nobody takes off unless it is `sunny`. `lofted`: a set piece that usually goes long and high is about to be taken. */
+  /** `clock` is false while play is stopped. Nobody takes off unless the weather suits birds (`sunny`). `lofted`: a set piece that usually goes long and high is about to be taken. */
   step(dt: number, clock: boolean, ball: { x: number; y: number; z: number }, set: { x: number; z: number } | null, lofted: boolean, sunny = true) {
     if (this.flock.length) {
       this.age += dt; this.warned -= dt;

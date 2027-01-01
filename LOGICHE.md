@@ -143,7 +143,8 @@ punti sopra il 3 e abbassano quello dei punti sotto. I duelli del punto 5 usano 
 
   La media gol non cambia in modo rilevante: 3,8, 3,6 e 3,5 (±0,12).
 - **Stormo** (`birds.ts`). Dieci uccelli ogni 30-46 secondi. Solo una palla sopra i 2,4 metri può colpirne uno, al massimo
-  uno per tiro: la palla rallenta e devia. Volano solo quando non piove e non nevica.
+  uno per tiro: la palla rallenta e devia. Volano solo quando non piove e non nevica, e mai nelle partite
+  che gelano: il ghiaccio basta e avanza.
 
 ## 9. Meteo
 
